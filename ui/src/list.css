@@ -1,0 +1,101 @@
+.list {
+  overflow-y: auto;
+}
+
+.slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 22px;
+}
+
+.line {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 22px;
+  padding-right: 16px;
+  cursor: pointer;
+}
+
+.problem-line {
+  padding-left: 12px;
+}
+
+.line:hover {
+  background: var(--raised);
+}
+
+.line.chosen {
+  color: var(--strong);
+  background: var(--chosen);
+}
+
+.chosen .edited,
+.chosen .code,
+.chosen .quiet {
+  color: var(--strong);
+}
+
+.line-name {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip {
+  padding-left: 8px;
+  padding-right: 16px;
+}
+
+.tree-guide {
+  box-sizing: border-box;
+  height: 22px;
+  flex-shrink: 0;
+  margin-right: -7px;
+  border-left: 1px solid var(--divide);
+  transform: translateX(5px);
+}
+
+.tree-turn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 22px;
+  flex-shrink: 0;
+  margin-right: -3px;
+}
+
+.tree-count {
+  min-width: 14px;
+  color: var(--faint);
+  font-size: var(--small);
+  text-align: right;
+}
+
+.chosen .tree-count {
+  color: var(--strong);
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  flex-shrink: 0;
+  padding: 0 8px;
+}
+
+.filter-choices {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 4px;
+  padding: 2px 8px 6px;
+  overflow-y: auto;
+}

@@ -1,0 +1,667 @@
+diff --git a/runtime/cmake/platform.cmake b/runtime/cmake/platform.cmake
+index 0c6eafb..0a4e181 100644
+--- a/runtime/cmake/platform.cmake
++++ b/runtime/cmake/platform.cmake
+@@ -10,6 +10,14 @@ if (TARGET SDL3::SDL3)
+             src/platform/sdl_log_sink.cpp
+             src/platform/sdl_pointer_events.cpp
+     )
++    if (CMAKE_SYSTEM_NAME STREQUAL "Darwin")
++        list(APPEND _creact_platform_sources src/platform/trackpad_macos.mm)
++        set_source_files_properties(src/platform/trackpad_macos.mm PROPERTIES
++                LANGUAGE CXX
++                COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
++    else ()
++        list(APPEND _creact_platform_sources src/platform/trackpad_none.cpp)
++    endif ()
+ endif ()
+ if (ANDROID)
+     list(APPEND _creact_platform_sources src/platform/android_asset_source.cpp)
+@@ -20,6 +28,9 @@ if (_creact_platform_sources)
+     target_link_libraries(creact_platform PUBLIC creact_core)
+     if (TARGET SDL3::SDL3)
+         target_link_libraries(creact_platform PUBLIC SDL3::SDL3)
++        if (CMAKE_SYSTEM_NAME STREQUAL "Darwin")
++            target_link_libraries(creact_platform PUBLIC "-framework AppKit")
++        endif ()
+     endif ()
+ else ()
+     add_library(creact_platform INTERFACE)
+diff --git a/runtime/include/creact/creact_event.h b/runtime/include/creact/creact_event.h
+index 690c421..59343fb 100644
+--- a/runtime/include/creact/creact_event.h
++++ b/runtime/include/creact/creact_event.h
+@@ -152,6 +152,13 @@ typedef struct creact_pointer_event {
+     uint8_t _pad;
+ } creact_pointer_event;
+ 
++typedef enum creact_scroll_phase {
++    CREACT_SCROLL_PHASE_NONE = 0,
++    CREACT_SCROLL_PHASE_FINGERS = 1,
++    CREACT_SCROLL_PHASE_MOMENTUM = 2,
++    CREACT_SCROLL_PHASE_ENDED = 3
++} creact_scroll_phase;
++
+ typedef struct creact_scroll_event {
+     float x;
+     float y;
+@@ -159,7 +166,7 @@ typedef struct creact_scroll_event {
+     float delta_y;
+     uint16_t modifiers;
+     uint8_t precise;
+-    uint8_t _pad;
++    uint8_t phase;
+ } creact_scroll_event;
+ 
+ typedef struct creact_key_event {
+diff --git a/runtime/src/host/platform_conventions.cpp b/runtime/src/host/platform_conventions.cpp
+index 67a7006..eacdbac 100644
+--- a/runtime/src/host/platform_conventions.cpp
++++ b/runtime/src/host/platform_conventions.cpp
+@@ -9,11 +9,16 @@
+ #include <cstdint>
+ #include <string>
+ 
++#if defined(__APPLE__)
++#include <TargetConditionals.h>
++#endif
++
+ namespace creact {
+     namespace {
+         constexpr float kWheelLinesPerNotch = 3.0f;
+         constexpr float kWheelCharsPerNotch = 3.0f;
+         constexpr float kWheelLinePx = 100.0f / 3.0f;
++        constexpr float kMacWheelLinePx = 40.0f / 3.0f;
+         constexpr int kDoubleClickMs = 500;
+         constexpr float kDoubleClickDistancePx = 4.0f;
+         constexpr float kDragThresholdPx = 4.0f;
+@@ -94,6 +99,35 @@ namespace creact {
+ #endif
+         }
+ 
++        creact_scroll_profile buildScrollProfile() {
++#if defined(__APPLE__) && TARGET_OS_OSX
++            return CREACT_SCROLL_PROFILE_MACOS;
++#elif defined(__APPLE__)
++            return CREACT_SCROLL_PROFILE_IOS;
++#else
++            return CREACT_SCROLL_PROFILE_DEFAULT;
++#endif
++        }
++
++        bool isApple(creact_scroll_profile profile) {
++            return profile == CREACT_SCROLL_PROFILE_MACOS || profile == CREACT_SCROLL_PROFILE_IOS;
++        }
++
++        void resolveScrolling(const PlatformConventions &in, PlatformConventions &out, ConventionProblems &problems) {
++            out.scrollProfile = enumIn(in.scrollProfile, CREACT_SCROLL_PROFILE_DEFAULT, CREACT_SCROLL_PROFILE_IOS,
++                                       CREACT_SCROLL_PROFILE_DEFAULT, "scroll_profile", problems);
++            if (out.scrollProfile == CREACT_SCROLL_PROFILE_DEFAULT) out.scrollProfile = buildScrollProfile();
++
++            out.scrollbarStyle = enumIn(in.scrollbarStyle, CREACT_SCROLLBAR_DEFAULT, CREACT_SCROLLBAR_OVERLAY,
++                                        CREACT_SCROLLBAR_DEFAULT, "scrollbar_style", problems);
++            if (out.scrollbarStyle == CREACT_SCROLLBAR_DEFAULT) {
++                out.scrollbarStyle = isApple(out.scrollProfile) ? CREACT_SCROLLBAR_OVERLAY : CREACT_SCROLLBAR_CLASSIC;
++            }
++
++            const float linePx = out.scrollProfile == CREACT_SCROLL_PROFILE_MACOS ? kMacWheelLinePx : kWheelLinePx;
++            out.wheelLinePx = length(in.wheelLinePx, linePx, "wheel_line_px", problems);
++        }
++
+         uint32_t pointerBit(creact_pointer_kind kind) {
+             if (kind == CREACT_POINTER_FINE) return CREACT_POINTER_MASK_FINE;
+ 
+@@ -111,7 +145,6 @@ namespace creact {
+                                                 problems);
+             out.wheelCharsPerNotch = wheelLines(in.wheelCharsPerNotch, kWheelCharsPerNotch, "wheel_chars_per_notch",
+                                                 problems);
+-            out.wheelLinePx = length(in.wheelLinePx, kWheelLinePx, "wheel_line_px", problems);
+             out.doubleClickMs = duration(in.doubleClickMs, kDoubleClickMs, "double_click_ms", problems);
+             out.doubleClickDistancePx = length(in.doubleClickDistancePx, kDoubleClickDistancePx,
+                                                "double_click_distance_px", problems);
+@@ -136,12 +169,6 @@ namespace creact {
+             out.keymap = enumIn(in.keymap, CREACT_KEYMAP_DEFAULT, CREACT_KEYMAP_MAC, CREACT_KEYMAP_DEFAULT, "keymap",
+                                 problems);
+             if (out.keymap == CREACT_KEYMAP_DEFAULT) out.keymap = buildKeymap();
+-
+-            out.scrollProfile = enumIn(in.scrollProfile, CREACT_SCROLL_PROFILE_DEFAULT, CREACT_SCROLL_PROFILE_IOS,
+-                                       CREACT_SCROLL_PROFILE_DEFAULT, "scroll_profile", problems);
+-            out.scrollbarStyle = enumIn(in.scrollbarStyle, CREACT_SCROLLBAR_DEFAULT, CREACT_SCROLLBAR_OVERLAY,
+-                                        CREACT_SCROLLBAR_DEFAULT, "scrollbar_style", problems);
+-            if (out.scrollbarStyle == CREACT_SCROLLBAR_DEFAULT) out.scrollbarStyle = CREACT_SCROLLBAR_CLASSIC;
+         }
+ 
+         void resolvePointer(const PlatformConventions &in, PlatformConventions &out, ConventionProblems &problems) {
+@@ -205,6 +232,7 @@ namespace creact {
+         ConventionProblems notes(problems);
+         PlatformConventions out = in;
+         resolveInput(in, out, notes);
++        resolveScrolling(in, out, notes);
+         resolvePointer(in, out, notes);
+         resolveAppearance(in, out, notes);
+         resolveLocale(in, out, notes);
+diff --git a/runtime/src/input/router/event_router.cpp b/runtime/src/input/router/event_router.cpp
+index 46d1c1a..41c648d 100644
+--- a/runtime/src/input/router/event_router.cpp
++++ b/runtime/src/input/router/event_router.cpp
+@@ -130,7 +130,7 @@ namespace creact {
+         const PointerFields f = wheelFields(w, scale, ctx.eventTimeMs(ev.timestamp_ns), pointerState.buttons());
+         const WheelInput input = wheelInputFor(w, scale.x, scale.y, ctx.conventions);
+         PrimitiveNode *target = nullptr;
+-        if (ctx.wantsEvent("wheel")) {
++        if (input.phase != CREACT_SCROLL_PHASE_ENDED && ctx.wantsEvent("wheel")) {
+             target = ctx.hitAt(f.x, f.y);
+             if (target && ctx.propagate(target, wheelJson(f, input.x, input.y, input.deltaMode)).defaultPrevented) {
+                 return true;
+@@ -139,6 +139,8 @@ namespace creact {
+             if (target && !ctx.alive(target)) target = nullptr;
+         }
+ 
++        if (w.modifiers & CREACT_KMOD_CTRL) return false;
++
+         pointer.flushPendingMove();
+ 
+         return wheel.onWheel(Point2D{f.x, f.y}, target, input, w.modifiers, f.timeMs);
+diff --git a/runtime/src/input/router/scroll.cpp b/runtime/src/input/router/scroll.cpp
+index 07f4c62..8aea317 100644
+--- a/runtime/src/input/router/scroll.cpp
++++ b/runtime/src/input/router/scroll.cpp
+@@ -126,7 +126,12 @@ namespace creact {
+     }
+ 
+     WheelInput wheelInputFor(const creact_scroll_event &ev, float scaleX, float scaleY, const PlatformConventions *c) {
+-        if (ev.precise) return WheelInput{ev.delta_x * scaleX, -ev.delta_y * scaleY, WheelDeltaMode::Pixel, true};
++        if (ev.precise) {
++            return WheelInput{
++                ev.delta_x * scaleX, -ev.delta_y * scaleY, WheelDeltaMode::Pixel, true,
++                static_cast<creact_scroll_phase>(ev.phase)
++            };
++        }
+ 
+         const float lines = c && c->wheelLinesPerNotch != 0.0f ? c->wheelLinesPerNotch : kDefaultWheelLines;
+         if (isPageScrollSetting(lines)) return WheelInput{ev.delta_x, -ev.delta_y, WheelDeltaMode::Page, false};
+diff --git a/runtime/src/input/router/scroll.h b/runtime/src/input/router/scroll.h
+index 6bb1547..4aa417f 100644
+--- a/runtime/src/input/router/scroll.h
++++ b/runtime/src/input/router/scroll.h
+@@ -28,6 +28,7 @@ namespace creact {
+         float y = 0.0f;
+         WheelDeltaMode deltaMode = WheelDeltaMode::Pixel;
+         bool precise = false;
++        creact_scroll_phase phase = CREACT_SCROLL_PHASE_NONE;
+     };
+ 
+     bool hasScrollableOverflow(const PrimitiveNode *n);
+diff --git a/runtime/src/input/router/wheel.cpp b/runtime/src/input/router/wheel.cpp
+index 43c78f2..1bd3153 100644
+--- a/runtime/src/input/router/wheel.cpp
++++ b/runtime/src/input/router/wheel.cpp
+@@ -3,6 +3,7 @@
+ #include "input/router/context.h"
+ #include "input/router/hover.h"
+ #include "input/router/scroll.h"
++#include "layout/scroll_axis_motion.h"
+ #include "layout/scroll_extent.h"
+ #include "layout/scroll_physics.h"
+ 
+@@ -10,18 +11,46 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <limits>
+ #include <utility>
+ 
+ namespace creact {
+     namespace {
+         constexpr double kWheelLatchMs = 250.0;
+         constexpr float kPreciseHoldSeconds = 0.1f;
++        constexpr float kFingersHoldSeconds = std::numeric_limits<float>::infinity();
++        constexpr double kMinWheelGapMs = 1000.0 / 120.0;
++        constexpr double kMaxWheelGapMs = 50.0;
+ 
+         bool elasticAlong(const PrimitiveNode *n, ScrollAxis axis, const ScrollPhysics &physics) {
+-            return physics.elasticPrecise && overscrollBehavior(n, axis) != OverscrollBehavior::None;
++            const float room = axis == ScrollAxis::X ? maxScrollX(n) : maxScrollY(n);
++
++            return physics.elasticPrecise && room > 0.0f && overscrollBehavior(n, axis) != OverscrollBehavior::None;
++        }
++
++        float holdSecondsFor(creact_scroll_phase phase) {
++            return phase == CREACT_SCROLL_PHASE_FINGERS ? kFingersHoldSeconds : kPreciseHoldSeconds;
++        }
++
++        bool isPastEdge(const AxisMotion &a) {
++            return a.pos < 0.0f || a.pos > a.maxScroll;
++        }
++
++        bool passesEdge(const AxisMotion &a, float delta) {
++            const float to = a.pos + delta;
++
++            return delta != 0.0f && (to < 0.0f || to > a.maxScroll);
+         }
+ 
+-        bool applyPrecise(PrimitiveNode *n, float dx, float dy, const ScrollPhysics &physics) {
++        void bounceOff(const AxisMotion &a, float delta, float seconds, float maxVelocity) {
++            a.anim.active = false;
++            a.elastic = true;
++            a.pos = delta < 0.0f ? 0.0f : a.maxScroll;
++            a.velocity = std::clamp(delta / seconds, -maxVelocity, maxVelocity);
++        }
++
++        bool applyPrecise(PrimitiveNode *n, float dx, float dy, creact_scroll_phase phase,
++                          const ScrollPhysics &physics) {
+             ScrollMotion &m = n->scroll.editMotion();
+             const float beforeX = n->layout.scrollX;
+             const float beforeY = n->layout.scrollY;
+@@ -39,7 +68,7 @@ namespace creact {
+                 n->layout.scrollY = rubberBand(beforeY, dy, maxScrollY(n), n->layout.h, m.elasticY);
+             }
+ 
+-            m.holdSeconds = kPreciseHoldSeconds;
++            m.holdSeconds = holdSecondsFor(phase);
+             const bool moved = n->layout.scrollX != beforeX || n->layout.scrollY != beforeY;
+             if (moved) noteScrolled(n);
+ 
+@@ -58,6 +87,8 @@ namespace creact {
+     bool WheelRouter::onWheel(Point2D at, PrimitiveNode *under, const WheelInput &wheel, uint16_t modifiers,
+                               double timeMs) {
+         timeMs = ctx_.timeOrNow(timeMs);
++        followPhase(wheel.phase, timeMs);
++        if (wheel.phase == CREACT_SCROLL_PHASE_ENDED) return false;
+ 
+         float dx = wheel.x;
+         float dy = wheel.y;
+@@ -74,13 +105,61 @@ namespace creact {
+         }
+ 
+         const ScrollPhysics physics = scrollPhysicsFor(ctx_.conventions);
+-        const bool moved = wheel.precise ? applyPrecise(target, route.dx, route.dy, physics)
++        const bool moved = wheel.precise ? scrollPrecisely(route, wheel.phase, physics)
+                                          : applyNotch(target, route.dx, route.dy, physics);
+         if (moved) noteScrollMoved();
+ 
+         return moved;
+     }
+ 
++    bool WheelRouter::scrollPrecisely(const ScrollRoute &route, creact_scroll_phase phase,
++                                      const ScrollPhysics &physics) {
++        if (phase != CREACT_SCROLL_PHASE_MOMENTUM) {
++            return applyPrecise(route.target, route.dx, route.dy, phase, physics);
++        }
++
++        if (bounced_) return false;
++
++        const AxisMotion x = axisMotionX(route.target);
++        const AxisMotion y = axisMotionY(route.target);
++        if (isPastEdge(x) || isPastEdge(y)) {
++            bounced_ = true;
++
++            return false;
++        }
++
++        const bool hitsX = passesEdge(x, route.dx) && elasticAlong(route.target, ScrollAxis::X, physics);
++        const bool hitsY = passesEdge(y, route.dy) && elasticAlong(route.target, ScrollAxis::Y, physics);
++        if (!hitsX && !hitsY) return applyPrecise(route.target, route.dx, route.dy, phase, physics);
++
++        if (hitsX) bounceOff(x, route.dx, elapsedSeconds_, physics.maxFlingVelocity);
++        if (hitsY) bounceOff(y, route.dy, elapsedSeconds_, physics.maxFlingVelocity);
++
++        route.target->scroll.editMotion().holdSeconds = 0.0f;
++        noteScrolled(route.target);
++        bounced_ = true;
++
++        return true;
++    }
++
++    void WheelRouter::followPhase(creact_scroll_phase phase, double timeMs) {
++        const bool startsOver = phase == CREACT_SCROLL_PHASE_FINGERS && phase_ != CREACT_SCROLL_PHASE_FINGERS;
++        if (startsOver || phase == CREACT_SCROLL_PHASE_NONE) bounced_ = false;
++        if (phase != CREACT_SCROLL_PHASE_FINGERS) letGo();
++        if (startsOver) latch_ = nullptr;
++
++        elapsedSeconds_ = float(std::clamp(timeMs - lastMs_, kMinWheelGapMs, kMaxWheelGapMs) / 1000.0);
++        lastMs_ = timeMs;
++        phase_ = phase;
++    }
++
++    void WheelRouter::letGo() {
++        if (phase_ != CREACT_SCROLL_PHASE_FINGERS || !ctx_.alive(latch_)) return;
++
++        latch_->scroll.editMotion().holdSeconds = 0.0f;
++        ctx_.visualDirty = true;
++    }
++
+     void WheelRouter::forget(const PrimitiveNode *node) {
+         if (latch_ == node) latch_ = nullptr;
+     }
+@@ -99,8 +178,9 @@ namespace creact {
+     }
+ 
+     bool WheelRouter::latchStillHolds(double timeMs) const {
+-        return ctx_.alive(latch_) && ctx_.attached(latch_) && hasScrollableOverflow(latch_) &&
+-               timeMs - latchMs_ < kWheelLatchMs;
++        const bool sameGesture = phase_ != CREACT_SCROLL_PHASE_NONE || timeMs - latchMs_ < kWheelLatchMs;
++
++        return sameGesture && ctx_.alive(latch_) && ctx_.attached(latch_) && hasScrollableOverflow(latch_);
+     }
+ 
+     std::optional<ScrollRoute> WheelRouter::latchedRoute(float dx, float dy, double timeMs) {
+diff --git a/runtime/src/input/router/wheel.h b/runtime/src/input/router/wheel.h
+index 8e0fe8d..1b7a5a2 100644
+--- a/runtime/src/input/router/wheel.h
++++ b/runtime/src/input/router/wheel.h
+@@ -9,6 +9,7 @@
+ #include <optional>
+ 
+ namespace creact {
++    struct ScrollPhysics;
+     class RouterContext;
+     class HoverTracker;
+ 
+@@ -29,12 +30,22 @@ namespace creact {
+ 
+         bool latchStillHolds(double timeMs) const;
+ 
++        void followPhase(creact_scroll_phase phase, double timeMs);
++
++        void letGo();
++
++        bool scrollPrecisely(const ScrollRoute &route, creact_scroll_phase phase, const ScrollPhysics &physics);
++
+         void noteScrollMoved();
+ 
+         RouterContext &ctx_;
+         HoverTracker &hover_;
+         PrimitiveNode *latch_ = nullptr;
+         double latchMs_ = 0.0;
++        creact_scroll_phase phase_ = CREACT_SCROLL_PHASE_NONE;
++        double lastMs_ = 0.0;
++        float elapsedSeconds_ = 0.0f;
++        bool bounced_ = false;
+     };
+ }
+ 
+diff --git a/runtime/src/layout/scroll_physics.cpp b/runtime/src/layout/scroll_physics.cpp
+index 8f4b122..73917ae 100644
+--- a/runtime/src/layout/scroll_physics.cpp
++++ b/runtime/src/layout/scroll_physics.cpp
+@@ -40,10 +40,9 @@ namespace creact {
+             using Wheel = ScrollPhysics::Wheel;
+             switch (profile) {
+                 case CREACT_SCROLL_PROFILE_MACOS:
+-                    return {.wheel = Wheel::Jump, .elasticTouch = true, .elasticPrecise = true, .friction = 2.0f};
++                case CREACT_SCROLL_PROFILE_IOS: return {.elasticTouch = true, .elasticPrecise = true, .friction = 2.0f};
+                 case CREACT_SCROLL_PROFILE_GTK: return {.wheel = Wheel::Jump};
+                 case CREACT_SCROLL_PROFILE_ANDROID: return {.friction = 2.5f};
+-                case CREACT_SCROLL_PROFILE_IOS: return {.elasticTouch = true, .elasticPrecise = true, .friction = 2.0f};
+                 default: return {};
+             }
+         }
+diff --git a/runtime/src/platform/sdl_event_shim.cpp b/runtime/src/platform/sdl_event_shim.cpp
+index b260aed..a286e89 100644
+--- a/runtime/src/platform/sdl_event_shim.cpp
++++ b/runtime/src/platform/sdl_event_shim.cpp
+@@ -3,6 +3,7 @@
+ #include "platform/sdl_device_events.h"
+ #include "platform/sdl_key_events.h"
+ #include "platform/sdl_pointer_events.h"
++#include "platform/trackpad.h"
+ 
+ #include <SDL3/SDL.h>
+ 
+@@ -17,6 +18,9 @@ namespace {
+             case SDL_EVENT_MOUSE_BUTTON_DOWN:
+             case SDL_EVENT_MOUSE_BUTTON_UP: return fillMouseButton(ev.type, ev.button, scale, out);
+             case SDL_EVENT_MOUSE_WHEEL: return fillMouseWheel(ev.wheel, scale, out);
++#if SDL_VERSION_ATLEAST(3, 4, 0)
++            case SDL_EVENT_PINCH_UPDATE: return fillPinch(ev.pinch, scale, out);
++#endif
+             case SDL_EVENT_WINDOW_MOUSE_ENTER: return fillPointerCrossing(CREACT_EVENT_POINTER_ENTER, ev.window, out);
+             case SDL_EVENT_WINDOW_MOUSE_LEAVE: return fillPointerCrossing(CREACT_EVENT_POINTER_LEAVE, ev.window, out);
+             case SDL_EVENT_FINGER_DOWN:
+@@ -62,6 +66,7 @@ extern "C" {
+ bool creact_event_from_sdl(const SDL_Event *ev, float pointer_scale, creact_event *out) {
+     if (!ev || !out) return false;
+ 
++    watchTrackpad();
+     resetEvent(*ev, out);
+ 
+     return translate(*ev, pointer_scale > 0.0f ? pointer_scale : 1.0f, out);
+diff --git a/runtime/src/platform/sdl_pointer_events.cpp b/runtime/src/platform/sdl_pointer_events.cpp
+index 95f033d..2e45aef 100644
+--- a/runtime/src/platform/sdl_pointer_events.cpp
++++ b/runtime/src/platform/sdl_pointer_events.cpp
+@@ -1,10 +1,12 @@
+ #include "platform/sdl_pointer_events.h"
+ 
+ #include "platform/sdl_key_events.h"
++#include "platform/trackpad.h"
+ 
+ #include <SDL3/SDL.h>
+ 
+ #include <cmath>
++#include <optional>
+ 
+ namespace creact {
+     namespace {
+@@ -16,6 +18,8 @@ namespace creact {
+         constexpr float kPrecisePointsPerUnit = 100.0f;
+ #endif
+ 
++        constexpr float kPinchPointsPerScale = 100.0f;
++
+         Uint64 lastPreciseWheelNs = 0;
+ 
+         bool hasFractionalDelta(const SDL_MouseWheelEvent &w) {
+@@ -102,7 +106,8 @@ namespace creact {
+ 
+     bool fillMouseWheel(const SDL_MouseWheelEvent &w, float scale, creact_event *out) {
+         const float flip = w.direction == SDL_MOUSEWHEEL_FLIPPED ? -1.0f : 1.0f;
+-        const bool precise = wheelIsPrecise(w);
++        const std::optional<TrackpadScroll> trackpad = trackpadScrollAt(w.timestamp);
++        const bool precise = trackpad ? trackpad->precise : wheelIsPrecise(w);
+         const float unit = precise ? kPrecisePointsPerUnit * scale : 1.0f;
+         out->type = CREACT_EVENT_SCROLL;
+         out->surface_id = w.windowID;
+@@ -112,9 +117,29 @@ namespace creact {
+         out->data.scroll.delta_y = w.y * flip * unit;
+         out->data.scroll.modifiers = currentMods();
+         out->data.scroll.precise = precise ? 1 : 0;
++        out->data.scroll.phase = uint8_t(trackpad ? trackpad->phase : CREACT_SCROLL_PHASE_NONE);
++
++        return true;
++    }
++
++#if SDL_VERSION_ATLEAST(3, 4, 0)
++    bool fillPinch(const SDL_PinchFingerEvent &p, float scale, creact_event *out) {
++        if (p.scale <= 0.0f) return false;
++
++        float x = 0.0f;
++        float y = 0.0f;
++        SDL_GetMouseState(&x, &y);
++        out->type = CREACT_EVENT_SCROLL;
++        out->surface_id = p.windowID;
++        out->data.scroll.x = x * scale;
++        out->data.scroll.y = y * scale;
++        out->data.scroll.delta_y = std::log(p.scale) * kPinchPointsPerScale * scale;
++        out->data.scroll.modifiers = currentMods() | CREACT_KMOD_CTRL;
++        out->data.scroll.precise = 1;
+ 
+         return true;
+     }
++#endif
+ 
+     bool fillPointerCrossing(creact_event_type type, const SDL_WindowEvent &win, creact_event *out) {
+         out->type = type;
+diff --git a/runtime/src/platform/sdl_pointer_events.h b/runtime/src/platform/sdl_pointer_events.h
+index c78fe2b..2c4a13c 100644
+--- a/runtime/src/platform/sdl_pointer_events.h
++++ b/runtime/src/platform/sdl_pointer_events.h
+@@ -4,6 +4,7 @@
+ #include "creact/creact_event.h"
+ 
+ #include <SDL3/SDL_events.h>
++#include <SDL3/SDL_version.h>
+ 
+ namespace creact {
+     bool fillMouseMotion(const SDL_MouseMotionEvent &m, float scale, creact_event *out);
+@@ -12,6 +13,10 @@ namespace creact {
+ 
+     bool fillMouseWheel(const SDL_MouseWheelEvent &w, float scale, creact_event *out);
+ 
++#if SDL_VERSION_ATLEAST(3, 4, 0)
++    bool fillPinch(const SDL_PinchFingerEvent &p, float scale, creact_event *out);
++#endif
++
+     bool fillPointerCrossing(creact_event_type type, const SDL_WindowEvent &win, creact_event *out);
+ 
+     bool fillTouch(Uint32 sdlType, const SDL_TouchFingerEvent &f, creact_event *out);
+diff --git a/runtime/src/platform/trackpad.h b/runtime/src/platform/trackpad.h
+new file mode 100644
+index 0000000..6177224
+--- /dev/null
++++ b/runtime/src/platform/trackpad.h
+@@ -0,0 +1,21 @@
++#ifndef CREACT_PLATFORM_TRACKPAD_H
++#define CREACT_PLATFORM_TRACKPAD_H
++
++#include "creact/creact_event.h"
++
++#include <cstdint>
++#include <optional>
++
++namespace creact {
++    struct TrackpadScroll {
++        uint64_t timestampNs = 0;
++        creact_scroll_phase phase = CREACT_SCROLL_PHASE_NONE;
++        bool precise = false;
++    };
++
++    void watchTrackpad();
++
++    std::optional<TrackpadScroll> trackpadScrollAt(uint64_t timestampNs);
++}
++
++#endif
+diff --git a/runtime/src/platform/trackpad_macos.mm b/runtime/src/platform/trackpad_macos.mm
+new file mode 100644
+index 0000000..aae8e89
+--- /dev/null
++++ b/runtime/src/platform/trackpad_macos.mm
+@@ -0,0 +1,100 @@
++#include "platform/trackpad.h"
++
++#import <AppKit/AppKit.h>
++
++#include <SDL3/SDL.h>
++
++#include <deque>
++
++namespace creact {
++    namespace {
++        constexpr size_t kMostWaiting = 256;
++
++        class TrackpadWatch {
++        public:
++            TrackpadWatch() {
++                [NSUserDefaults.standardUserDefaults registerDefaults:@{@"AppleMomentumScrollSupported" : @YES}];
++                [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel
++                                                      handler:^NSEvent *(NSEvent *event) {
++                                                          note(event);
++
++                                                          return event;
++                                                      }];
++                SDL_AddEventWatch(stamp, this);
++            }
++
++            std::optional<TrackpadScroll> take(uint64_t timestampNs) {
++                while (!waiting_.empty() && waiting_.front().timestampNs < timestampNs) waiting_.pop_front();
++
++                if (waiting_.empty() || waiting_.front().timestampNs != timestampNs) return std::nullopt;
++
++                const TrackpadScroll found = waiting_.front();
++                waiting_.pop_front();
++
++                return found;
++            }
++
++        private:
++            static bool isOver(NSEventPhase phase) {
++                return (phase & (NSEventPhaseEnded | NSEventPhaseCancelled)) != 0;
++            }
++
++            static creact_scroll_phase phaseOf(NSEvent *event) {
++                if (isOver(event.phase) || isOver(event.momentumPhase)) return CREACT_SCROLL_PHASE_ENDED;
++
++                if (event.momentumPhase != NSEventPhaseNone) return CREACT_SCROLL_PHASE_MOMENTUM;
++
++                return event.phase == NSEventPhaseNone ? CREACT_SCROLL_PHASE_NONE : CREACT_SCROLL_PHASE_FINGERS;
++            }
++
++            static bool SDLCALL stamp(void *self, SDL_Event *event) {
++                if (event->type == SDL_EVENT_MOUSE_WHEEL) {
++                    static_cast<TrackpadWatch *>(self)->remember(event->wheel.timestamp);
++                }
++
++                return true;
++            }
++
++            void note(NSEvent *event) {
++                current_ = TrackpadScroll{0, phaseOf(event), event.hasPreciseScrollingDeltas == YES};
++                if (current_->phase == CREACT_SCROLL_PHASE_ENDED) pushEnd();
++            }
++
++            void pushEnd() {
++                SDL_Event end{};
++                end.type = SDL_EVENT_MOUSE_WHEEL;
++                end.wheel.timestamp = SDL_GetTicksNS();
++                end.wheel.windowID = SDL_GetWindowID(SDL_GetMouseFocus());
++                SDL_GetMouseState(&end.wheel.mouse_x, &end.wheel.mouse_y);
++                SDL_PushEvent(&end);
++                current_.reset();
++            }
++
++            void remember(uint64_t timestampNs) {
++                if (!current_) return;
++
++                current_->timestampNs = timestampNs;
++                waiting_.push_back(*current_);
++                current_.reset();
++                if (waiting_.size() > kMostWaiting) waiting_.pop_front();
++            }
++
++            std::optional<TrackpadScroll> current_;
++            std::deque<TrackpadScroll> waiting_;
++        };
++
++        TrackpadWatch &trackpadWatch() {
++            static TrackpadWatch watch;
++
++            return watch;
++        }
++    }
++
++    void watchTrackpad() {
++        trackpadWatch();
++    }
++
++    std::optional<TrackpadScroll> trackpadScrollAt(uint64_t timestampNs) {
++        return trackpadWatch().take(timestampNs);
++    }
++}
+diff --git a/runtime/src/platform/trackpad_none.cpp b/runtime/src/platform/trackpad_none.cpp
+new file mode 100644
+index 0000000..cd98f1c
+--- /dev/null
++++ b/runtime/src/platform/trackpad_none.cpp
+@@ -0,0 +1,10 @@
++#include "platform/trackpad.h"
++
++namespace creact {
++    void watchTrackpad() {
++    }
++
++    std::optional<TrackpadScroll> trackpadScrollAt(uint64_t) {
++        return std::nullopt;
++    }
++}

@@ -1,0 +1,14 @@
+export const PLAYER = "Courage.Player";
+export const WORLD = "Courage.World";
+export const SAVE = "Courage.Save";
+export const ACTORS = "Courage.Actors";
+export const INPUT = "Courage.Input";
+export const UI = "Courage.UI";
+export const AUDIO = "Courage.Audio";
+export const ASSETS = "Courage.Assets";
+export const HOOKS = "Courage.Hooks";
+export const EVENTS = "Petrichor.Events";
+export const TIMER = "Courage.Timer";
+export const STORAGE = "Petrichor.Storage";
+export const MIXIN = "Augment.Mixin";
+export const LOG = "Petrichor.Log";

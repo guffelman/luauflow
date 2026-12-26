@@ -1,0 +1,149 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  color: var(--text);
+  background: var(--dock);
+  font-family: system-ui, sans-serif;
+  font-size: var(--body);
+  letter-spacing: 0.2px;
+}
+
+.app-bar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  background: var(--base);
+  border-bottom: 1px solid var(--gap);
+}
+
+.app-code {
+  box-sizing: border-box;
+  padding: 12px;
+  color: var(--strong);
+  background: var(--field);
+  border: none;
+  font-family: var(--code);
+  font-size: var(--body);
+  line-height: 18px;
+  resize: none;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+}
+
+.grow {
+  flex: 1;
+}
+
+.quiet {
+  color: var(--quiet);
+}
+
+.strong {
+  color: var(--strong);
+}
+
+.app-body {
+  display: flex;
+}
+
+.app-files {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  border-right: 1px solid var(--gap);
+}
+
+.app-files-head {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  padding: 8px;
+}
+
+.app-unsaved {
+  width: 7px;
+  height: 7px;
+  background: #fa9e40;
+  border-radius: 4px;
+}
+
+.mod-page {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+.mod-box {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 620px;
+  padding: 24px;
+  background: var(--base);
+  border: 1px solid var(--divide);
+  border-radius: var(--corner-large);
+}
+
+.mod-title {
+  color: var(--strong);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.mod-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mod-label {
+  flex-shrink: 0;
+  width: 90px;
+  color: var(--quiet);
+}
+
+.mod-start {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--corner);
+  cursor: pointer;
+}
+
+.mod-start:hover {
+  background: var(--raised);
+}
+
+.mod-start.chosen {
+  color: var(--strong);
+  background: var(--chosen);
+}
+
+.mod-start-name {
+  flex-shrink: 0;
+  width: 180px;
+}
+
+.flow-name-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.app-mode {
+  display: flex;
+  gap: 2px;
+}
