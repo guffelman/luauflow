@@ -59,7 +59,7 @@ std::vector<std::string> scriptsIn(const fs::path& folder) {
         }
         const fs::path type = at->path().extension();
         const bool isScript = type == ".luau" || type == ".lua";
-        if (isScript && at->is_regular_file() && isInside(at->path(), folder)) {
+        if (isScript && isInside(at->path(), folder) && at->is_regular_file()) {
             out.push_back(fs::relative(at->path(), folder).generic_string());
         }
     }
@@ -253,7 +253,7 @@ void Window::open(const fs::path& path) {
 json Window::manifestIn(const fs::path& folder) const {
     for (const Plugin& plugin : plugins_) {
         const fs::path file = folder / plugin.manifest;
-        if (plugin.manifest.empty() || !fs::is_regular_file(file) || !isInside(file, folder)) {
+        if (plugin.manifest.empty() || !isInside(file, folder) || !fs::is_regular_file(file)) {
             continue;
         }
         const std::string text = readText(file);
@@ -267,7 +267,7 @@ json Window::manifestIn(const fs::path& folder) const {
 }
 
 bool Window::mayTouch(const fs::path& file) const {
-    return isInside(file, root_) || fs::weakly_canonical(file) == names_;
+    return isInside(file, root_) || resolved(file) == names_;
 }
 
 json Window::namesBeside(fs::path place) {

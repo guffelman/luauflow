@@ -12,15 +12,21 @@ namespace fs = std::filesystem;
 
 namespace {
 
-bool hasBrokenLink(const fs::path& file) {
+bool hasBrokenLink(const fs::path& target) {
     fs::path place;
-    return std::ranges::any_of(fs::absolute(file), [&place](const fs::path& part) {
+    return std::ranges::any_of(target, [&place](const fs::path& part) {
         place /= part;
-        return fs::is_symlink(fs::symlink_status(place)) && !fs::exists(place);
+        return fs::is_symlink(fs::symlink_status(place));
     });
 }
 
 }  // namespace
+
+fs::path resolved(const fs::path& file) {
+    std::error_code problem;
+    const fs::path place = fs::weakly_canonical(fs::absolute(file), problem);
+    return problem ? fs::path() : fs::weakly_canonical(place, problem);
+}
 
 std::string readText(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
@@ -31,20 +37,20 @@ std::string readText(const fs::path& file) {
 }
 
 bool writeText(const fs::path& file, const std::string& text) {
-    if (hasBrokenLink(file)) {
+    const fs::path target = resolved(file);
+    if (hasBrokenLink(target)) {
         return false;
     }
     std::error_code problem;
-    fs::create_directories(file.parent_path(), problem);
-    std::ofstream out(file, std::ios::binary);
+    fs::create_directories(target.parent_path(), problem);
+    std::ofstream out(target, std::ios::binary);
     out << text;
     out.close();
     return static_cast<bool>(out);
 }
 
 bool isInside(const fs::path& file, const fs::path& folder) {
-    const fs::path place =
-        fs::weakly_canonical(file).lexically_relative(fs::weakly_canonical(folder));
+    const fs::path place = resolved(file).lexically_relative(resolved(folder));
     return !place.empty() && *place.begin() != "..";
 }
 
