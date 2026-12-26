@@ -16,6 +16,7 @@ const FOOT = 74;
 const MAKER = 130;
 const ROW = 42;
 const CRUMBS = 24;
+const POINT = 34;
 
 const START: Partial<Record<Hole["kind"], [string, string][]>> = {
   number: [["A number I type", "1"]],
@@ -30,11 +31,13 @@ interface Props {
   hole: Hole;
   scope: Scope;
   height: number;
+  pointAt?: string;
+  onPoint: () => void;
   onPick: (offer: Pick<Offer, "code" | "needs" | "components"> & Partial<Pick<Offer, "fact">>) => void;
   onClose: () => void;
 }
 
-export default function Picker({node, hole, scope, height, onPick, onClose}: Props) {
+export default function Picker({node, hole, scope, height, pointAt, onPoint, onPick, onClose}: Props) {
   const [words, setWords] = useState("");
   const [writes, setWrites] = useState(false);
   const [path, setPath] = useState("");
@@ -54,7 +57,7 @@ export default function Picker({node, hole, scope, height, onPick, onClose}: Pro
   const lines = useMemo(() => offerLines(offers, used, path, words), [offers, used, path, words]);
   const isInside = path !== "" && words.trim() === "";
   const steps = path.split(APART);
-  const head = HEAD + (isInside ? CRUMBS : 0);
+  const head = HEAD + (isInside ? CRUMBS : 0) + (pointAt === undefined ? 0 : POINT);
   return (
     <div className="column">
       <div className="flow-picker-head" style={{height: head}}>
@@ -66,6 +69,12 @@ export default function Picker({node, hole, scope, height, onPick, onClose}: Pro
           </button>
         </div>
         <span className="quiet flow-title">{isVariable ? "The list shows everything you can change here" : `${hole.about === undefined ? "" : `${hole.about}. `}Now: ${wordsFor(node, scope, hole)}`}</span>
+        {pointAt !== undefined && (
+          <button className="action primary flow-point" onClick={onPoint}>
+            <Icon name="stage" size={12} color={COLORS.white} />
+            <span>{pointAt}</span>
+          </button>
+        )}
         <Search hint={isInside ? "Search everything" : "Search"} value={words} onChange={setWords} />
         {isInside && (
           <div className="flow-picker-path">

@@ -18,6 +18,7 @@ import type {Pack} from "./pack";
 import type {Project, Source, Target} from "./project";
 import {followed, keyOf, NOTHING_TURNED, type Turned} from "./turned";
 import {rowsOf} from "./rows";
+import type {Run} from "./run";
 
 const NEAR = 90;
 const START = {width: 288, height: 46};
@@ -77,6 +78,7 @@ interface Props {
   about: string;
   chosen?: string;
   onDetails?: (source: Source, step: Node) => void;
+  run?: Run;
 }
 
 function FrameBox({frame: {inside, x, y, width, height}, onOpen, onClose}: {frame: Frame; onOpen: () => void; onClose: () => void}) {
@@ -119,7 +121,7 @@ function GroupCard({group: {kind, steps, open, x, y, height}, onTurn}: {group: P
   );
 }
 
-export default function Canvas({entry, source, project, pack, look, about, width, height, room, slot, aimed, dragging, origin, editsOf, onOpen, onSlot, onMove, onSpread, onNear, guide, details, chosen, onDetails}: Props) {
+export default function Canvas({entry, source, project, pack, look, about, width, height, room, slot, aimed, dragging, origin, editsOf, onOpen, onSlot, onMove, onSpread, onNear, guide, details, chosen, onDetails, run}: Props) {
   const kept = useRef(NOTHING_TURNED);
   const [turns, setTurns] = useState(0);
   const turned = useMemo(() => (kept.current = followed(kept.current, project.sources)), [project, turns]);
@@ -235,7 +237,7 @@ export default function Canvas({entry, source, project, pack, look, about, width
                 </button>
               )}
             </div>
-            {guide !== undefined && guide.rows.length > 0 && <GuideRows rows={guide.rows} scope={scopeAt(source, guide.parents, guide.step?.code[0] ?? 0, project, pack)} aimed={aimed} edits={editsOf(source)} />}
+            {guide !== undefined && guide.rows.length > 0 && <GuideRows rows={guide.rows} scope={scopeAt(source, guide.parents, guide.step?.code[0] ?? 0, project, pack)} aimed={aimed} seen={run?.seen} edits={editsOf(source)} />}
           </div>
           {drawing.frames.map((frame) => (
             <FrameBox key={frame.key} frame={frame} onOpen={() => onOpen({source: frame.inside.place.source, node: frame.inside.node, parents: []})} onClose={() => turnInside(frame.step, frame.place)} />
@@ -271,6 +273,7 @@ export default function Canvas({entry, source, project, pack, look, about, width
                   chosen={chosen !== undefined && chosen === keyIn(step, at)}
                   onDetails={onDetails === undefined ? undefined : () => onDetails(at.source, step)}
                   inside={canShow ? turned.inside.has(keyOf(step, at)) : undefined}
+                  run={at.source === source ? run : undefined}
                   edits={editsOf(at.source)}
                   onInside={() => turnInside(step, at)}
                   onCode={() => turnCode(step, at)}

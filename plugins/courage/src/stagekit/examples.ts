@@ -1,4 +1,5 @@
 import type {Example, FlowKind} from "../plugin";
+import {cameTo} from "../game/components";
 import {chance, cooledDown, faceLink, giveRupees, growTo, healLink, hurtLink, isNear, moveBy, moveUp, setSwitch, shake, spin, waitForLink, wayToLink} from "./components";
 
 const PLAYER = "Courage.Player";
@@ -35,6 +36,16 @@ const helpers = group("called", "Helpers with settings", "any");
 const answers = group("called", "Helpers that answer", "actor");
 const switches = group("called", "On, off and flip", "actor");
 const uses = group("triggered", "When an item is used", "use");
+
+export const nearSpot = (title: string, spot: string): Example => ({
+  kind: "looping",
+  topic: "When Link comes near",
+  title,
+  note: "",
+  who: "stage",
+  flows: {"tick(delta)": `if cameTo(${spot}, 300, self) then\nend`},
+  components: [cameTo],
+});
 
 export const EXAMPLES: Example[] = [
   appears("Start twice as large", "Works for actors that use their size", {"create(actor, view)": "view.scale.x, view.scale.y, view.scale.z = 2, 2, 2"}),

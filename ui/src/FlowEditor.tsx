@@ -9,7 +9,7 @@ import {type Detail, type Details, flowKey, type Gone, namesFrom, stepKey, stepW
 import {followPointer} from "./drag";
 import {endSlot, extracted, withBranch, hasFunction, ownerOf, styled, withCode, withExample, type Lift, withFlow, withFlowAbove, withoutPart, withoutStep, withNeeds, withPiece, withRoom, withSpread, withStepAt, withValue, wrapped} from "./edit";
 import FlowDetails, {type Parts} from "./FlowDetails";
-import {guideRows, guideTitle, NEAR_GROUPS, noteOf, originIn, type Offer, type Scope, scopeAt, type SignBox, textWith} from "./guide";
+import {guideRows, guideTitle, momentOf, NEAR_GROUPS, noteOf, originIn, type Offer, type Scope, scopeAt, type SignBox, textWith} from "./guide";
 import Icon, {COLORS} from "./Icon";
 import {around, asks, canAsk, clashOf, fitted, freeSetting, isWritten, parentsOf, withSavedDetails} from "./inside";
 import type {PlacedSlot} from "./layout";
@@ -20,18 +20,23 @@ import {type Answer, isNamedFlow, methodOf, type Node} from "./node";
 import {occasionsOf} from "./moments";
 import OccasionList from "./OccasionList";
 import {type Owned, ownedIn} from "./own";
-import {beginsFlow, type Component, type Example, type FlowKind, type Hole, type Pack, type Piece, startOf, subjectOf} from "./pack";
+import {answeredWith, beginsFlow, type Component, type Example, type FlowKind, type Hole, type Pack, type Piece, startOf, subjectOf} from "./pack";
 import Picker from "./Picker";
+import ProblemList, {PROBLEM_LIST_WIDTH} from "./ProblemList";
 import {type Problem, problemsOf} from "./problems";
 import {readProject, type Source, type Target} from "./project";
 import {flowNameOf, nameProblem} from "./names";
 import NameField from "./NameField";
+import {type Run, trialOf} from "./run";
+import RecipeForm from "./RecipeForm";
+import RunBar, {RUN_BAR} from "./RunBar";
 import {sharedPieces} from "./shared";
 import {type Change, isUsed, withAnswer, withoutAnswer, withoutSetting, withSetting, withStart} from "./settings";
 import StartPage from "./StartPage";
 import StepDetails from "./StepDetails";
 import Title from "./Title";
 import {useTrial} from "./useTrial";
+import {nodeAt, type World} from "./world";
 
 const NARROW = 1100;
 const WIDE_SIDES = {side: 236, library: 336};
@@ -65,12 +70,36 @@ interface Props {
   editing?: Component;
   onEditSaved: (component: Component) => void;
   onLeave?: () => void;
+  run?: Run;
+  world?: World;
+  own?: Pack["choices"];
+  offered?: Example;
+  onOffered?: () => void;
 }
 
 type Panel = {type: "flow"} | {type: "step"; file: string; key: string};
 
+const LETTER = 7;
+const SENTENCE_LINES = 2;
+
+function fitting(words: string, width: number) {
+  const most = Math.floor(width / LETTER) * SENTENCE_LINES;
+  return words.length > most ? `${words.slice(0, most)}…` : words;
+}
+
+const recipeKey = (script: string, {title}: Example) => `${script.replace("/", " ").trim()}: ${title}`;
+
 const ALONE: Source[] = [];
 const NO_DETAILS: Details = {};
+
+function withOwn(choices: Pack["choices"], own: Pack["choices"] = {}): Pack["choices"] {
+  const kinds = Object.keys(own).map((kind) => {
+    const known = choices[kind] ?? [];
+    const codes = new Set(known.map(({code}) => code));
+    return [kind, [...known, ...(own[kind] ?? []).filter(({code}) => !codes.has(code))]];
+  });
+  return {...choices, ...Object.fromEntries(kinds)};
+}
 
 function Names({entries, width, shown, problemOf, onPick, onMake}: {entries: FlowEntry[]; width: number; shown?: string; problemOf: (words: string) => string; onPick: (key: string) => void; onMake: (words: string) => void}) {
   return (
@@ -101,7 +130,7 @@ function Names({entries, width, shown, problemOf, onPick, onMake}: {entries: Flo
   );
 }
 
-export default function FlowEditor({name, who, textOf, files = ALONE, wanted: asked, pack: basePack, plugin, simple, host, width, height, onChange, onShow, onMap, details: givenDetails, editing, onEditSaved, onLeave}: Props) {
+export default function FlowEditor({name, who, textOf, files = ALONE, wanted: asked, pack: basePack, plugin, simple, host, width, height, onChange, onShow, onMap, details: givenDetails, editing, onEditSaved, onLeave, run, world, own, offered, onOffered}: Props) {
   const text = textOf(name);
   const details = givenDetails ?? NO_DETAILS;
   const names = useMemo(() => namesFrom(details), [details]);
@@ -114,6 +143,8 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
   const [advanced, setAdvanced] = useState(false);
   const keysBefore = useRef<ReadonlySet<string> | null>(null);
   const [dragging, setDragging] = useState<{title: string; x: number; y: number} | null>(null);
+  const [showsProblems, setShowsProblems] = useState(false);
+  const [recipe, setRecipe] = useState<Example | null>(null);
   const [making, setMaking] = useState(false);
   const [told, setTold] = useState("");
   const [panel, setPanel] = useState<Panel | null>(editing === undefined ? null : {type: "flow"});
@@ -140,7 +171,7 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
   good.current = source;
   const project = useMemo(() => (source === null ? null : readProject([source, ...files.filter((file) => file.name !== name)], basePack, names)), [source, files, basePack, names]);
   const owned = useMemo((): Owned => (project === null ? new Map() : ownedIn(project, basePack, details)), [project, basePack, details]);
-  const pack = useMemo(() => ({...basePack, own: owned}), [basePack, owned]);
+  const pack = useMemo(() => ({...basePack, choices: withOwn(basePack.choices, own), own: owned}), [basePack, owned, own]);
   const entries = useMemo(() => (source === null || project === null ? [] : project.entriesOf(source)), [source, project]);
   const occasions = useMemo(() => (simple && source !== null && project !== null ? occasionsOf(source, entries, project, pack, advanced) : []), [simple, advanced, source, entries, project, pack]);
   const problems = useMemo(() => (source === null || project === null ? [] : problemsOf(source, project, pack)), [source, project, pack]);
@@ -169,6 +200,19 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
     keysBefore.current = null;
     setPicked(fresh.key);
   }, [occasions]);
+  useEffect(() => {
+    if (!world?.pointed || source === null || source.text !== text) return;
+    const {aim, code} = world.pointed;
+    world.onTaken();
+    setPicked(aim.flow);
+    const node = nodeAt(source, aim.span);
+    if (code !== null && node !== undefined) attempt([{name, text: withValue(text, node, code)}]);
+  }, [world?.pointed, source]);
+  useEffect(() => {
+    if (offered === undefined || source === null || source.text !== text) return;
+    onOffered!();
+    addExample(offered);
+  }, [offered, source]);
   const attempt = useTrial({
     project,
     details,
@@ -232,6 +276,8 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
     edit(from, withPiece(ordered, {...place, at: spot}, {...(made ?? piece), code}), added);
   };
   const addExample = (example: Example) => {
+    if (example.asks !== undefined) return setRecipe(example);
+    setRecipe(null);
     if (simple) keysBefore.current = new Set(occasions.map(({key}) => key));
     else wanted.current = Object.keys(example.flows ?? {})[0]?.split("(")[0] ?? null;
     setChoosing(false);
@@ -310,7 +356,15 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
     const isWords = hole?.kind === "text" && fact !== undefined && (node.kind === "text" || node.kind === "filled text");
     edit(from, withNeeds(isWords ? withValue(from.text, node, textWith(node, code, scope!)) : wrapped(from.text, node, code), needs, components));
   };
-  const fix = ({at}: Problem) => {
+  const pointAt = aimed?.hole === undefined || aimed.source.name !== name ? undefined : world?.kinds[aimed.hole.kind];
+  const point = () => {
+    if (aimed?.hole !== undefined) world!.onPoint({kind: aimed.hole.kind, span: aimed.node.code, flow: entry.key});
+  };
+  const fix = ({at, words, aim}: Problem) => {
+    setShowsProblems(false);
+    setSlot(null);
+    setAimed(aim === undefined ? null : {source, node: aim.node, hole: aim.hole, scope: scopeAt(source, aim.parents, aim.node.code[0], project, pack)});
+    if (aim === undefined) setTold(words);
     const found = occasions.find(({node}) => node !== undefined && node.code[0] <= at && at < node.code[1]);
     setChoosing(false);
     setPicked(found?.key ?? entries.findLast(({node}) => node !== undefined && node.code[0] <= at && at < node.code[1])?.key ?? null);
@@ -429,6 +483,11 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
   const isStarting = simple && (choosing || occasions.length === 0);
   const guide = simple && occasion !== undefined ? {rows: occasion.rows, step: occasion.step, parents: occasion.parents} : undefined;
   const isBroken = !isCurrent && problem !== "";
+  const heardFacts = (node?: Node) => {
+    const [first] = node === undefined ? [] : (project.heard.get(node) ?? []);
+    return first === undefined ? [] : momentOf(pack, first)?.facts;
+  };
+  const trial = simple && occasion !== undefined ? trialOf(occasion, source.text, heardFacts(occasion.node)) : undefined;
   return (
     <div ref={box} className="flow" style={{width, height}}>
       {simple ? <OccasionList pack={pack} occasions={occasions} width={side} shown={entry.key} choosing={isStarting} problemOf={flowProblem} onPick={pickFlow} onStart={() => setChoosing(true)} onMake={makeComponent} onDrag={({node}, event) => {
@@ -444,6 +503,7 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
         look={{...(guide === undefined ? KINDS[entry.kind] : subjectOf(pack, occasion!.topic)), title: entry.title}}
         about={details[nameKey ?? ""]?.about ?? (guide === undefined ? (entry.node?.note ?? KINDS[entry.kind].about) : occasion!.about)}
         details={details}
+        run={isCurrent && run?.state === "on" ? run : undefined}
         chosen={panel?.type === "step" ? panel.key : undefined}
         onDetails={givenDetails === undefined ? undefined : (from, step) => {
           setAimed(null);
@@ -451,7 +511,7 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
         }}
         guide={guide}
         width={canvas}
-        height={height}
+        height={run === undefined ? height : height - RUN_BAR}
         room={groups.length * 18 + (guide === undefined ? 0 : READ_ROOM)}
         slot={slot}
         aimed={aimed?.node ?? null}
@@ -471,7 +531,7 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
         onSpread={(from, block) => edit(from, withSpread(from.text, block))}
       />
       <div className="flow-library" style={{width: library}}>
-        {aimed?.hole !== undefined && aimed.scope !== undefined ? <Picker key={`${aimed.source.name} ${aimed.node.code[0]}`} node={aimed.node} hole={aimed.hole} scope={aimed.scope} height={height} onPick={pick} onClose={() => setAimed(null)} /> : (stepPanel() ?? flowPanel() ?? <Library
+        {aimed?.hole !== undefined && aimed.scope !== undefined ? <Picker key={`${aimed.source.name} ${aimed.node.code[0]}`} node={aimed.node} hole={aimed.hole} scope={aimed.scope} height={height} pointAt={pointAt} onPoint={point} onPick={pick} onClose={() => setAimed(null)} /> : (stepPanel() ?? flowPanel() ?? <Library
           simple={simple}
           advanced={advanced}
           onAdvanced={() => {
@@ -499,7 +559,7 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
       {guide !== undefined && (
         <div className="guide-reading" style={{left: side + 12, top: 38 + groups.length * 18, width: canvas - 40}}>
           <span className="guide-note">In words</span>
-          <span className="guide-sentence">{`${entry.title}${occasion!.words === "" ? ": nothing happens yet" : `: ${occasion!.words}`}.`}</span>
+          <span className="guide-sentence">{fitting(`${entry.title}: ${occasion!.words === "" ? "nothing happens yet" : occasion!.words}.`, canvas - 100)}</span>
         </div>
       )}
       <div className="guide-health" style={{left: side + canvas - (nameKey !== undefined && givenDetails !== undefined ? 330 : 176), width: 160}}>
@@ -509,10 +569,7 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
             <span>No problems found</span>
           </div>
         ) : (
-          <button className="action guide-bad" onClick={() => {
-            fix(problems[0]!);
-            setTold(problems[0]!.words);
-          }}>
+          <button className="action guide-bad" onClick={() => setShowsProblems(true)}>
             <Icon name="warning" size={11} color={COLORS.chest} />
             <span>{problems.length === 1 ? "1 thing to fix" : `${problems.length} things to fix`}</span>
           </button>
@@ -552,7 +609,10 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
           </button>
         </div>
       )}
-      {isStarting && <StartPage pack={pack} isFirst={occasions.length === 0} left={side} width={canvas} height={height} onPick={addOccasion} />}
+      {run !== undefined && !isStarting && <RunBar key={`run ${entry.key}`} run={run} trial={trial} left={side} width={canvas} />}
+      {isStarting && <StartPage pack={pack} isFirst={occasions.length === 0} left={side} width={width - side} height={height} onPick={addOccasion} who={who} onRecipe={addExample} />}
+      {recipe !== null && <RecipeForm key={recipe.title} recipe={recipe} pack={pack} left={side} width={width - side} height={height} onDone={(answers) => addExample(answeredWith(recipe, {...answers, me: recipeKey(name, recipe)}))} onClose={() => setRecipe(null)} />}
+      {showsProblems && problems.length > 0 && <ProblemList problems={problems} left={side + canvas - PROBLEM_LIST_WIDTH - 16} onFix={fix} onClose={() => setShowsProblems(false)} />}
       {menu !== null && (
         <div className="guide-cover" onPointerDown={() => setMenu(null)}>
           <div className="guide-menu" style={{left: menu.x, top: Math.min(menu.y, height - menu.sign.options.length * 26 - 12)}} onPointerDown={(event) => event.stopPropagation()}>

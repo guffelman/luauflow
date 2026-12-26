@@ -25,7 +25,7 @@ export interface SignBox {
 
 export type GuideRow =
   | {type: "value"; key: string; label: string; node: Node; hole: Hole; sign?: SignBox; isInside?: boolean}
-  | {type: "what"; key: string; node: Node; title: string; topic: Topic}
+  | {type: "what"; key: string; node: Node; target: Node; title: string; topic: Topic}
   | {type: "name"; key: string; node: Node}
   | {type: "joint"; key: string; sign: SignBox; node: Node}
   | {type: "checks"; key: string; node: Node};
@@ -158,9 +158,12 @@ function ownFacts(source: Source, parents: Node[], hasSelf: boolean, project: Pr
   });
 }
 
+const OWNER = "self:";
+const listedCall = ({calls}: Pack, name = ""): Call | undefined => calls[name] ?? (name.startsWith(OWNER) ? calls[name.slice(OWNER.length)] : undefined);
+
 export function callFor(call: Node, {source, project, pack}: Pick<Scope, "source" | "project" | "pack">): Call | undefined {
   const own = pack.own === undefined ? undefined : project.resolve(source, call)?.node;
-  return (own === undefined ? undefined : pack.own?.get(own)?.call) ?? pack.calls[call.name ?? ""];
+  return (own === undefined ? undefined : pack.own?.get(own)?.call) ?? listedCall(pack, call.name);
 }
 
 export function scopeAt(source: Source, parents: Node[], before: number, project: Project, pack: Pack): Scope {
@@ -220,7 +223,7 @@ export function wordsFor(node: Node, scope: Scope, hole: Hole = ANY): string {
   if (kind === "group") return say(parts[0], hole);
   const {holes} = meaningOf(node, scope);
   const found = factOf(inner(node), scope);
-  if (found !== undefined) return spoken(found.fact.says ?? found.fact.title, pack, holes.map(({hole: own, node: one}) => say(one, measured(own, found.fact, hole))));
+  if (found !== undefined) return spoken(found.fact.says ?? found.fact.title, pack, holes.map(({hole: own, node: one}) => say(one, measured(own, found.fact, hole))), Object.keys(found.fact.holes ?? {}));
   if (kind === "filled text") return parts.reduceRight((out, part) => out.slice(0, part.code[0] - node.code[0]) + say(part) + out.slice(part.code[1] - node.code[0]), code).slice(1, -1).replace(/[{}]/g, "");
   if (kind === "binary") {
     const [left, right] = parts;
@@ -235,15 +238,18 @@ export function wordsFor(node: Node, scope: Scope, hole: Hole = ANY): string {
     const title = project.ownTitle(source, node) ?? known?.title ?? titleOf(name);
     const given = parts.filter(({role, kind: own}) => role === "argument" && own !== "function");
     const says = known?.says;
-    if (known?.labels !== undefined && known !== pack.calls[name]) {
+    if (known?.labels !== undefined && known !== listedCall(pack, name)) {
       const words = given.flatMap((part, at) => (known.holes![at]?.from === undefined ? [`${lower(known.labels[at] ?? "", pack)}: ${say(part, known.holes![at])}`] : []));
       return words.length === 0 ? lower(title, pack) : `${lower(title, pack)} (${words.join(", ")})`;
     }
-    if (says !== undefined) return spoken(says, pack, given.map((part, at) => say(part, known?.holes?.[at])));
+    if (says !== undefined) return spoken(says, pack, given.map((part, at) => say(part, known?.holes?.[at])), known?.names);
     return given.length === 0 ? lower(title, pack) : `${lower(title, pack)}: ${given.map((part, at) => say(part, known?.holes?.[at])).join(", ")}`;
   }
   if (kind === "field") return parts[0]?.name === "self" ? lower(wordsOf(name), pack) : `${say(parts[0])}'s ${lower(wordsOf(name), pack)}`;
   if (kind === "name") return lower(wordsOf(name), pack);
+  const look = pack.kinds[hole.kind];
+  if (look?.mustPick === true && code === look.start) return "not picked yet";
+  if (kind === "table" && look?.says !== undefined) return look.says;
   if (kind === "table") return parts.length === 0 ? "an empty list" : `a list of ${parts.length}`;
   if (kind === "choice") return "one or the other";
   return kind === "function" ? "steps" : "something written in Luau";
@@ -251,9 +257,8 @@ export function wordsFor(node: Node, scope: Scope, hole: Hole = ANY): string {
 
 const measured = (own: Hole, fact: Fact | undefined, {unit}: Hole): Hole => (fact?.topic === "logic" && own.kind === "number" ? {...own, unit} : own);
 
-function spoken(says: string, pack: Pack, given: string[]) {
-  let at = 0;
-  const words = lower(says, pack).replace(/\$\w+/g, () => given[at++] ?? "");
+function spoken(says: string, pack: Pack, given: string[], names: string[] = []) {
+  const words = lower(says, pack).replace(/\$(\w+)/g, (_, name: string) => given[names.indexOf(name)] ?? "");
   return words.replace(/\b([a-z]+) \1\b/gi, "$1");
 }
 
@@ -268,7 +273,6 @@ function checkRows(given: Node, path: string, scope: Scope): GuideRow[] {
   const node = inner(given);
   const {name = "", parts, nameSpan} = node;
   const [left, right] = parts;
-  const holeRows = (holes: Meaning["holes"]): GuideRow[] => holes.map(({hole, node: one}, at) => ({type: "value", key: `${path}h${at}`, label: hole.title, node: one, hole}));
   if (node.kind === "binary" && (name === "and" || name === "or")) {
     return [
       ...checkRows(left!, `${path}l`, scope),
@@ -280,7 +284,7 @@ function checkRows(given: Node, path: string, scope: Scope): GuideRow[] {
     const meaning = meaningOf(left!, scope);
     return [
       {type: "value", key: `${path}a`, label: "", node: left!, hole: {...ANY, title: "What to look at"}},
-      ...holeRows(meaning.holes),
+      ...insideRows(left!, `${path}a`, CHECK, scope),
       {type: "value", key: `${path}b`, label: "", node: right!, hole: holeLike("Compare it with", meaning), sign: {span: nameSpan!, options: compareOptions(meaning.kind), chosen: name}},
     ];
   }
@@ -289,11 +293,12 @@ function checkRows(given: Node, path: string, scope: Scope): GuideRow[] {
   const code = codeOf(text, asked);
   const denied = `not ${asked.kind === "binary" ? `(${code})` : code}`;
   const sign = {span: given.code, options: [{title: "if", code}, {title: "if not", code: denied}], chosen: isNot ? denied : code};
-  return [{type: "value", key: `${path}y`, label: "", node: asked, hole: CHECK, sign}, ...holeRows(meaningOf(asked, scope).holes)];
+  return [{type: "value", key: `${path}y`, label: "", node: asked, hole: CHECK, sign}, ...insideRows(asked, path, CHECK, scope)];
 }
 
 interface Assignment {
   title: string;
+  target: Node;
   fact?: Fact;
   value: Node;
   meaning: Pick<Meaning, "kind" | "unit">;
@@ -307,7 +312,7 @@ function assignmentOf(step: Node, scope: Scope): Assignment | undefined {
   if (step.kind === "call") {
     for (const fact of scope.facts) {
       const value = fact.set?.includes("=") === false ? matched(text, step, fact.set)?.get("value") : undefined;
-      if (value !== undefined) return {title: lower(fact.title, scope.pack), fact, value, meaning: fact, start: fact.code, write: (next) => fact.set!.replace("$value", () => next)};
+      if (value !== undefined) return {title: lower(fact.title, scope.pack), target: step, fact, value, meaning: fact, start: fact.code, write: (next) => fact.set!.replace("$value", () => next)};
     }
     return undefined;
   }
@@ -318,6 +323,7 @@ function assignmentOf(step: Node, scope: Scope): Assignment | undefined {
   const fact = scope.facts.find(({code}) => code === own);
   return {
     title: wordsFor(target, scope),
+    target,
     fact,
     value,
     meaning: meaning.kind === "any" ? meaningOf(value, scope) : meaning,
@@ -329,7 +335,7 @@ function assignmentOf(step: Node, scope: Scope): Assignment | undefined {
 
 const opOf = (name = "") => (name === "/" ? "//" : name);
 
-function setRows(step: Node, {fact, title, value, meaning, start, write, op}: Assignment, scope: Scope): GuideRow[] {
+function setRows(step: Node, {fact, title, target, value, meaning, start, write, op}: Assignment, scope: Scope): GuideRow[] {
   const {text} = scope.source;
   const [left, right] = value.parts;
   const own = fact?.code ?? start;
@@ -344,7 +350,7 @@ function setRows(step: Node, {fact, title, value, meaning, start, write, op}: As
   const options = [{title: "set to", code: write(given)}, ...Object.entries(CHANGES).map(([name, words]) => ({title: words, code: write(`${from} ${name} ${given}`)}))];
   const chosen = sign === "=" ? options[0] : options[1 + Object.keys(CHANGES).indexOf(sign)];
   const box = isNumber && chosen !== undefined ? {span: step.code, options, chosen: chosen.code} : undefined;
-  return [{type: "what", key: "what", node: step, title, topic: fact?.topic ?? "memory"}, ...valueRows(amount, "to", box === undefined ? "Becomes" : "", hole, scope, box)];
+  return [{type: "what", key: "what", node: step, target, title, topic: fact?.topic ?? "memory"}, ...valueRows(amount, "to", box === undefined ? "Becomes" : "", hole, scope, box)];
 }
 
 function valueRows(node: Node, key: string, label: string, hole: Hole, scope: Scope, sign?: SignBox): GuideRow[] {
@@ -356,9 +362,15 @@ function valueRows(node: Node, key: string, label: string, hole: Hole, scope: Sc
     const unit = isSame ? (hole.unit ?? meaningOf(left, scope).unit) : undefined;
     return [...valueRows(left, `${key}l`, label, {...hole, unit}, scope, sign), {type: "value", key: `${key}r`, label: "", node: right, hole: {title: "By how much", kind: "number", unit}, sign: own}];
   }
-  const holes = isUnset(node) ? [] : meaningOf(node, scope).holes;
-  const fact = factOf(inner(node), scope)?.fact;
-  return [{type: "value", key, label, node, hole, sign}, ...holes.map(({hole: own, node: one}, at): GuideRow => ({type: "value", key: `${key}h${at}`, label: own.title, node: one, hole: measured(own, fact, hole), isInside: true}))];
+  return [{type: "value", key, label, node, hole, sign}, ...insideRows(node, key, hole, scope)];
+}
+
+function insideRows(node: Node, key: string, hole: Hole, scope: Scope): GuideRow[] {
+  const call = inner(node);
+  const found = factOf(call, scope);
+  if (found !== undefined) return found.holes.map(({hole: own, node: one}, at) => ({type: "value", key: `${key}h${at}`, label: own.title, node: one, hole: measured(own, found.fact, hole), isInside: true}));
+  if (call.kind !== "call" || callFor(call, scope) === undefined) return [];
+  return argumentRows(call, call, scope).map((row) => ({...row, key: `${key}${row.key}`, isInside: true}));
 }
 
 function argumentRows(step: Node, call: Node, scope: Scope): GuideRow[] {
@@ -432,10 +444,13 @@ export function stepWords(step: Node, scope: Scope): string {
     if (row?.type === "value") return words.replace("$what", assignment.title).replace("$by", wordsFor(by, scope, row.hole));
   }
   const says = step.kind === "call" ? callFor(step, scope)?.says : undefined;
-  if (says !== undefined || (step.kind === "call" && callFor(step, scope) !== scope.pack.calls[step.name ?? ""])) return wordsFor(step, scope);
+  if (says !== undefined || (step.kind === "call" && callFor(step, scope) !== listedCall(scope.pack, step.name))) return wordsFor(step, scope);
   const answer = scope.moment?.answer;
   if (step.kind === "return" && answer !== undefined && step.parts[0] !== undefined) return scope.moment?.isOwn === true ? `give back ${wordsFor(step.parts[0], scope, answer)}` : `the ${lower(answer.title, scope.pack)} is ${wordsFor(step.parts[0], scope, answer)}`;
-  if (step.kind === "if") return `if ${wordsFor(step.parts[0]!, scope)}`;
+  if (step.kind === "if") {
+    const [check] = step.parts;
+    return check!.name === "not" ? `unless ${wordsFor(check!.parts[0]!, scope)}` : `if ${wordsFor(check!, scope)}`;
+  }
   const given = guideRows(step, scope).map((row) => valueWords(row, scope)).filter((words) => words !== "");
   return given.length === 0 ? title : `${title}: ${given.join(", ")}`;
 }

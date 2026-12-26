@@ -1,6 +1,6 @@
 import {amount, type Component, type Group, type Hole, part, words} from "../plugin";
-import {ARRIVAL, BUTTON, CREATURE, hearts, ITEM, SOUND, STORY, wholeHearts} from "./holes";
-import {ACTORS, INPUT, MIXIN, PLAYER, SAVE, STORAGE, UI, WORLD} from "./modules";
+import {ARRIVAL, BUTTON, CREATURE, hearts, ITEM, SOUND, SPOT, STORY, wholeHearts} from "./holes";
+import {ACTORS, HOOKS, INPUT, MIXIN, PLAYER, SAVE, STORAGE, UI, WORLD} from "./modules";
 
 export const heal = part("link", "heal", "Heal Link", "Never above his full hearts", "heal Link by $hearts", {hearts: wholeHearts("Hearts", "1")}, "Player.set_hearts(Player.get_hearts() + hearts * 4)", [PLAYER]);
 export const hurt = part("link", "hurt", "Take hearts from Link", "Leaves him a quarter of a heart", "take $hearts from Link", {hearts: wholeHearts("Hearts", "1")}, "Player.set_hearts(math.max(1, Player.get_hearts() - hearts * 4))", [PLAYER]);
@@ -15,7 +15,14 @@ export const setStory = part("story", "setStory", "Make a story event happen", "
 export const say = part("screen", "say", "Show a message", "In a corner of the screen, for a moment", "show the message “$title”", {title: words("Title", "Hello"), detail: words("Text", "From my mod")}, 'UI.toast({ title = tostring(title), detail = tostring(detail), tone = "info" })', [UI]);
 export const keep = part("memory", "keep", "Remember for next time", "Known when the game starts again", "remember $name as $value for next time", {name: words("Name", "count"), value: amount("Value", "1")}, "Storage.store(name, value)\nStorage.save()", [STORAGE]);
 export const kept = part("memory", "kept", "What was remembered", "Zero the first time", "the remembered $name", {name: words("Name", "count")}, "return Storage.retrieve(name) or 0", [STORAGE]);
+export const firstTime = part("memory", "firstTime", "Only the first time", "Yes one time in the whole save, then no", "it is the first time", {name: words("Name", "gift")}, "if Storage.retrieve(name) then\n\treturn false\nend\nStorage.store(name, 1)\nStorage.save()\nreturn true", [STORAGE]);
 export const isNear = part("link", "isNear", "Link is near a point", "Within this distance", "Link is near the point", {x: amount("Across", "0"), y: amount("Up", "0"), z: amount("Along", "0"), distance: amount("Distance", "500")}, "local linkX, linkY, linkZ = Player.get_position()\nif linkX == nil then\n\treturn false\nend\nreturn vector.magnitude(vector.create(linkX - x, linkY - y, linkZ - z)) < distance", [PLAYER]);
+
+const REACH = amount("How close", "300");
+export const linkAt = part("link", "linkAt", "Link is at a spot", "Click the spot in the world", "Link is at $spot", {spot: SPOT, reach: REACH}, "local x, y, z = Player.get_position()\nif x == nil then\n\treturn false\nend\nreturn vector.magnitude(vector.create(x - spot.x, y - spot.y, z - spot.z)) < reach", [PLAYER]);
+export const cameTo: Component = {...part("link", "cameTo", "Link walks up to a spot", "Yes once each time he comes", "Link walks up to $spot", {spot: SPOT, reach: REACH}, "local x, y, z = Player.get_position()\nif x == nil then\n\treturn false\nend\nlocal place = `at {spot.x} {spot.y} {spot.z}`\nlocal wasHere = own[place]\nown[place] = vector.magnitude(vector.create(x - spot.x, y - spot.y, z - spot.z)) < reach\nreturn own[place] and not wasHere", [PLAYER], "spot, reach, own"), call: "cameTo({ x = 0, y = 0, z = 0 }, 300, self)"};
+export const makeAt = part("enemies", "makeAt", "Make a creature at a spot", "Click the spot in the world", "make this at $spot: $name", {name: CREATURE, spot: SPOT}, "Actors.spawn(name, spot.x, spot.y + 20, spot.z)", [ACTORS]);
+export const moveLinkTo = part("places", "moveLinkTo", "Move Link to a spot", "He is there at once, in the same place", "move Link to $spot", {spot: SPOT}, "local link = Player.actor()\nif link ~= nil then\n\tlocal at = Hooks.actorView(link).current.pos\n\tat.x, at.y, at.z = spot.x, spot.y + 20, spot.z\nend", [HOOKS, PLAYER]);
 
 export const whenHurt = part("link", "whenHurt", "When Link is about to be hurt", "Runs just before he loses the hearts, so you can still change the damage", "", {}, "own:before(\"daAlink_c_setDamagePoint\", function(hit)\n\tif hit.i_dmgAmount > 0 then\n\t\tsteps(hit)\n\tend\nend)", [], "own, steps");
 export const whenItem = part("items", "whenItem", "When Link gets an item", "Runs for every item, also rupees and hearts he picks up", "", {}, "local isBusy = false\nown:after(\"execItemGet\", function(got)\n\tif isBusy then\n\t\treturn\n\tend\n\tisBusy = true\n\tlocal isFine, problem = pcall(steps, got.item_id)\n\tisBusy = false\n\tif not isFine then\n\t\terror(problem, 0)\n\tend\nend)", [], "own, steps");
@@ -39,10 +46,10 @@ export const TYPED: Record<string, Hole[]> = {
 
 export const COMPONENTS: Group<Component>[] = [
   {title: "Moments", items: [{...whenHurt, expert: true}, {...whenItem, expert: true}]},
-  {title: "Link", items: [heal, hurt, isNear, isWolf]},
+  {title: "Link", items: [heal, hurt, linkAt, cameTo, isWolf, {...isNear, expert: true}]},
   {title: "Rupees and items", items: [giveRupees, pay, giveItem, hasItem]},
-  {title: "Creatures and places", items: [makeNearLink, enemyNear, takeTo]},
+  {title: "Creatures and places", items: [makeNearLink, makeAt, enemyNear, moveLinkTo, takeTo]},
   {title: "Buttons and messages", items: [pressed, held, say, playSound]},
   {title: "Time of day", items: [hourNow, isNight, setHour]},
-  {title: "Story and memory", items: [setStory, keep, kept]},
+  {title: "Story and memory", items: [setStory, keep, kept, firstTime]},
 ];

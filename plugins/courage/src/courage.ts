@@ -7,6 +7,7 @@ const USES_KIT = /require\("(stagekit_|[\w.]*\.stagekit_)|\bself:(hasItem|missio
 const IS_MOD = /require\("(Augment|Courage|Petrichor)\.|\bmod\(["'`\w]/;
 const BOTH = joined(AUGMENT, KIT);
 
+export {nearSpot} from "./stagekit/examples";
 export {type Role, SCRIPTS} from "./stagekit/scripts";
 
 export const COURAGE: Plugin = {

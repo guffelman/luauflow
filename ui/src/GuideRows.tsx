@@ -6,6 +6,7 @@ import Icon, {COLORS} from "./Icon";
 import {GUIDE_ROW} from "./layout";
 import {codeOf, type Node} from "./node";
 import {type Hole, type Pack, subjectOf} from "./pack";
+import {type Seen, valueOf} from "./run";
 import TextField from "./TextField";
 
 const VARIABLE: Hole = {title: "What do you want to set?", kind: "variable"};
@@ -15,6 +16,7 @@ interface RowProps<Row> {
   row: Row;
   scope: Scope;
   aimed: Node | null;
+  seen?: Seen;
   edits: CardEdits;
   onElse?: () => void;
 }
@@ -74,6 +76,11 @@ function YesNo({code, onChange}: {code: string; onChange: (code: string) => void
   );
 }
 
+function Now({node, seen}: {node: Node; seen?: Seen}) {
+  const value = seen === undefined ? undefined : valueOf(seen, node);
+  return value === undefined ? null : <span className="flow-now">{value}</span>;
+}
+
 const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 function ValueBox({node, hole, scope, aimed, edits}: {node: Node; hole: Hole; scope: Scope; aimed: Node | null; edits: CardEdits}) {
@@ -106,7 +113,7 @@ function ValueBox({node, hole, scope, aimed, edits}: {node: Node; hole: Hole; sc
   );
 }
 
-function Row({row, scope, aimed, edits, onElse}: RowProps<GuideRow>) {
+function Row({row, scope, aimed, seen, edits, onElse}: RowProps<GuideRow>) {
   switch (row.type) {
     case "what": {
       const {icon, color} = subjectOf(scope.pack, row.topic);
@@ -114,6 +121,7 @@ function Row({row, scope, aimed, edits, onElse}: RowProps<GuideRow>) {
         <button className={aimed === row.node ? "guide-value what on" : "guide-value what"} onClick={() => edits.onPick(row.node, VARIABLE, scope)}>
           <Icon name={icon} size={12} color={color} />
           <span className="guide-words">{capital(row.title)}</span>
+          <Now node={row.target} seen={seen} />
           <Icon name="closed" size={8} color={COLORS.quiet} />
         </button>
       );
@@ -155,15 +163,16 @@ function Row({row, scope, aimed, edits, onElse}: RowProps<GuideRow>) {
           {row.label !== "" && <span className="guide-label">{row.label}</span>}
           {row.sign !== undefined && <Sign sign={row.sign} edits={edits} />}
           <ValueBox node={row.node} hole={row.hole} scope={scope} aimed={aimed} edits={edits} />
+          <Now node={row.node} seen={seen} />
         </>
       );
   }
 }
 
-export default function GuideRows({rows, scope, aimed, edits, onElse}: {rows: GuideRow[]; scope: Scope; aimed: Node | null; edits: CardEdits; onElse?: () => void}) {
+export default function GuideRows({rows, scope, aimed, seen, edits, onElse}: {rows: GuideRow[]; scope: Scope; aimed: Node | null; seen?: Seen; edits: CardEdits; onElse?: () => void}) {
   return rows.map((row) => (
     <div key={row.key} className="guide-row" style={{height: GUIDE_ROW}}>
-      <Row row={row} scope={scope} aimed={aimed} edits={edits} onElse={onElse} />
+      <Row row={row} scope={scope} aimed={aimed} seen={seen} edits={edits} onElse={onElse} />
     </div>
   ));
 }

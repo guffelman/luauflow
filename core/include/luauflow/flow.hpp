@@ -50,6 +50,7 @@ struct Script {
 };
 
 [[nodiscard]] Script read(std::string_view text);
+[[nodiscard]] std::optional<std::string> watched(std::string_view text, std::string_view setup);
 [[nodiscard]] std::string toJson(const Script& script);
 
 }  // namespace luauflow

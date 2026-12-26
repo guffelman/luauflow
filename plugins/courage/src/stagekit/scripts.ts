@@ -1,6 +1,6 @@
 import {AUGMENT} from "../game";
 import {TIMER} from "../game/modules";
-import {amount, COLORS, type Fact, filled, type Group, joined, methodOf, type Moment, type Pack, type Piece, type Topic} from "../plugin";
+import {amount, COLORS, type Fact, filled, type Group, joined, methodOf, type Moment, type Pack, type Piece, type Topic, words} from "../plugin";
 import {KIT} from "./index";
 
 export type Role = "actor" | "stage" | "use";
@@ -20,6 +20,14 @@ const STARTS: Record<Role, Start[]> = {
   actor: [
     {flow: "create(actor, view)", topic: "own", title: "When it appears", about: "Runs once, as it comes into the place"},
     {flow: "execute(actor, view)", topic: "time", title: "All the time", about: "Runs again and again, many times a second", loops: true},
+    {flow: "spokenTo()", topic: "people", title: "When Link speaks with it", about: "For every person and animal, after their own words"},
+    {flow: "talked()", topic: "people", title: "When Link talks to it", about: "Runs as the conversation begins"},
+    {flow: "talkEnded()", topic: "people", title: "When the conversation ends", about: "Runs once, after the last words"},
+    {flow: "linkNear()", topic: "link", title: "When Link comes near", about: "Runs once each time he walks up to it"},
+    {flow: "linkGone()", topic: "link", title: "When Link walks away", about: "Runs once each time he leaves it"},
+    {flow: "used()", topic: "buttons", title: "When Link presses A next to it", about: "Works for any object he can stand beside"},
+    {flow: "hit(damage)", topic: "enemies", title: "When it is hit", about: "Runs for each hit on an enemy", facts: [given("number", "The damage", "How hard the hit was", "{0}")]},
+    {flow: "beaten(damage)", topic: "enemies", title: "When it is beaten", about: "Runs once, as an enemy falls"},
     {flow: "given(key)", topic: "items", title: "When Link gives it something", about: "Runs when he hands over an item", facts: [given("text", "The item", "Its short name", "{0}")]},
   ],
   stage: [
@@ -38,6 +46,17 @@ const later: Group<Piece> = {
   items: [
     {topic: "time", title: "Wait, then do", note: "Once, after some seconds", code: filled("self:after($seconds, function()\nend)", SECONDS), icon: "time", color: COLORS.path},
     {topic: "time", title: "Do it every few seconds", note: "Again and again, you say how often", code: filled("self:every($seconds, function()\nend)", SECONDS), icon: "time", color: COLORS.path},
+  ],
+};
+
+const WORDS = {words: words("Words", "Hello!")};
+const QUESTION = {question: words("Question", "Will you help me?")};
+const talk: Group<Piece> = {
+  title: "Talk",
+  items: [
+    {topic: "people", title: "Say something", note: "Link presses A to go on", code: filled("self:speak($words)", WORDS), holes: Object.values(WORDS)},
+    {topic: "people", title: "Ask Link yes or no", note: "A is yes, B is no", code: filled("if self:ask($question) then\nend", QUESTION), holes: Object.values(QUESTION)},
+    {topic: "people", title: "Go away", note: "It is gone until Link comes back to this place", code: "self:vanish()"},
   ],
 };
 
@@ -72,7 +91,7 @@ function scriptPack(role: Role): Pack {
 
 function withStarts(pack: Pack, role: Role): Pack {
   const moments = {title: "When this happens", items: [...STARTS[role].map(startPiece), ...(role === "stage" ? buttons : [])]};
-  return {...pack, opens: [], blocks: [moments, ...usable, later, ...asExpert(KIT.blocks)]};
+  return {...pack, opens: [], blocks: [moments, talk, ...usable, later, ...asExpert(KIT.blocks)]};
 }
 
 export const SCRIPTS: Record<Role, Pack> = {

@@ -22,7 +22,8 @@ FetchContent_Declare(nlohmann_json
 FetchContent_MakeAvailable(luau nlohmann_json)
 
 add_library(luauflow SHARED
-    core/src/api.cpp core/src/json.cpp core/src/read.cpp core/src/text.cpp core/src/values.cpp)
+    core/src/api.cpp core/src/json.cpp core/src/read.cpp core/src/text.cpp core/src/values.cpp
+    core/src/watch.cpp)
 target_include_directories(luauflow PUBLIC core/include PRIVATE core/src)
 target_compile_definitions(luauflow PRIVATE LUAUFLOW_BUILDS_CORE)
 target_link_libraries(luauflow PRIVATE Luau.Ast nlohmann_json::nlohmann_json)

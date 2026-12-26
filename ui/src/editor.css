@@ -1460,3 +1460,226 @@ textarea.flow-code.large {
 .flow-card.chosen {
   border-color: var(--ring);
 }
+
+.flow-run-bar {
+  position: absolute;
+  bottom: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--dock);
+  border-top: 1px solid var(--gap);
+}
+
+.flow-run-bar span {
+  white-space: nowrap;
+}
+
+.flow-run-bar .link {
+  align-self: center;
+}
+
+.flow-run-ask {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-run-ask .input {
+  flex: none;
+  width: 110px;
+}
+
+.flow-run-light {
+  width: 8px;
+  height: 8px;
+  background: var(--faint);
+  border-radius: 4px;
+}
+
+.flow-run-light.on {
+  background: #4dd966;
+}
+
+.flow-run-light.unsaved,
+.flow-run-light.waiting {
+  background: #f2b833;
+}
+
+.flow-run-light.paused {
+  background: #fa9e40;
+}
+
+.flow-card.unrun {
+  opacity: 0.55;
+}
+
+.flow-card.lit {
+  border-color: #4dd966;
+}
+
+.flow-card.paused {
+  border-color: #fa9e40;
+}
+
+.flow-verdict {
+  position: absolute;
+  top: -10px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+}
+
+.flow-chip {
+  display: flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 8px;
+  color: #14161a;
+  font-size: var(--small);
+  font-weight: 600;
+  border: none;
+  border-radius: 9px;
+}
+
+.flow-chip.yes {
+  background: #4dd966;
+}
+
+.flow-chip.no {
+  background: #e0706c;
+}
+
+.flow-chip.paused {
+  background: #fa9e40;
+}
+
+.flow-chip.force {
+  color: var(--strong);
+  background: var(--edge);
+  cursor: pointer;
+}
+
+.flow-now {
+  flex-shrink: 0;
+  overflow: hidden;
+  max-width: 84px;
+  padding: 1px 6px;
+  color: #8fe3a0;
+  font-size: var(--small);
+  background: #1d3426;
+  border-radius: 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.flow-mark-dot {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--faint);
+  border-radius: 5px;
+  box-sizing: border-box;
+}
+
+.flow-mark.on .flow-mark-dot {
+  background: #fa9e40;
+  border-color: #fa9e40;
+}
+
+.flow-problems {
+  gap: 2px;
+  padding: 6px;
+}
+
+.flow-problem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+.flow-problem-words {
+  flex: 1;
+  color: var(--text);
+}
+
+.flow-start-ways {
+  display: flex;
+  gap: 6px;
+}
+
+.flow-start-group {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.flow-recipe {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  display: flex;
+  gap: 32px;
+  padding: 32px;
+  background: var(--field);
+}
+
+.flow-recipe-questions {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 560px;
+  overflow-y: auto;
+}
+
+.flow-recipe-row {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-self: stretch;
+  gap: 5px;
+}
+
+.flow-recipe-pick {
+  align-self: stretch;
+  justify-content: space-between;
+}
+
+.flow-recipe-done {
+  flex-shrink: 0;
+  margin-top: 6px;
+}
+
+.flow-recipe-choices {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.flow-start-page > .flow-start-title,
+.flow-start-page > .quiet,
+.flow-start-page > .flow-start-ways,
+.flow-start-page > .flow-topic-chips,
+.flow-start-page > .flow-start-tiles,
+.flow-recipe-questions > .flow-start-title,
+.flow-recipe-questions > .quiet,
+.flow-recipe-questions > .link {
+  flex-shrink: 0;
+}

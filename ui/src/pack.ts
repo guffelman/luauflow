@@ -20,6 +20,9 @@ export interface KindLook {
   title: string;
   start?: string;
   kept?: string;
+  says?: string;
+  listed?: "all" | "text";
+  mustPick?: boolean;
 }
 
 export interface Measure {
@@ -124,6 +127,7 @@ export interface Example {
   events?: string;
   needs?: string[];
   components?: Component[];
+  asks?: Record<string, Hole>;
 }
 
 export interface Start {
@@ -143,6 +147,7 @@ export interface Work {
 export interface Call {
   title: string;
   labels: string[];
+  names?: string[];
   holes?: Hole[];
   topic?: Topic;
   says?: string;
@@ -179,6 +184,10 @@ export interface Pack {
 
 export const filled = (pattern: string, holes: Record<string, Hole>) => pattern.replace(/\$(\w+)/g, (_, name: string) => holes[name]!.start!);
 
+const answered = (pattern: string, answers: Record<string, string>) => pattern.replace(/\$(\w+)/g, (found, name: string) => answers[name] ?? found);
+
+export const answeredWith = (example: Example, answers: Record<string, string>): Example => ({...example, asks: undefined, flows: Object.fromEntries(Object.entries(example.flows ?? {}).map(([flow, code]) => [flow, answered(code, answers)]))});
+
 export const component = (name: string, title: string, note: string, settings: string, example: string, body: string, needs: string[] = []): Component => ({
   name,
   title,
@@ -198,7 +207,7 @@ export const part = (topic: Topic, name: string, title: string, note: string, sa
 };
 
 export const callsOf = (components: Component[]): Record<string, Call> =>
-  Object.fromEntries(components.map(({name, title, holes = {}, topic, says}) => [name, {title, labels: Object.values(holes).map((hole) => hole.title), holes: Object.values(holes), topic, says}]));
+  Object.fromEntries(components.map(({name, title, holes = {}, topic, says}) => [name, {title, labels: Object.values(holes).map((hole) => hole.title), names: Object.keys(holes), holes: Object.values(holes), topic, says}]));
 
 export const amount = (title: string, start: string): Hole => ({kind: "number", title, start});
 export const words = (title: string, start: string): Hole => ({kind: "text", title, start: `"${start}"`});

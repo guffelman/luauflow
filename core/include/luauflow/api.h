@@ -16,6 +16,7 @@ extern "C" {
 
 LUAUFLOW_API int luauflow_version(void);
 LUAUFLOW_API const char* luauflow_read(const char* text, size_t size);
+LUAUFLOW_API const char* luauflow_watch(const char* text, size_t size, const char* setup);
 LUAUFLOW_API void luauflow_free(const char* answer);
 
 #ifdef __cplusplus

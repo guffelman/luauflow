@@ -2,6 +2,8 @@ import type {Component, Group} from "../plugin";
 
 const PLAYER = "Courage.Player";
 const MOTION = "stagekit_motion as Motion";
+const HOOKS = "Courage.Hooks";
+const ACTOR_LIST = "stagekit_actor_list as ActorList";
 const MEMORY = "stagekit_memory as Memory";
 
 const part = (name: string, title: string, note: string, settings: string, example: string, needs: string[], body: string): Component => ({
@@ -99,10 +101,23 @@ self:after(seconds, function()
 end)
 return true`);
 
+export const waitUntilBeaten = part("waitUntilBeaten", "Wait until they are beaten", "Goes on once none of them is left around Link", "name", '"E_oc"', [PLAYER, MOTION, HOOKS, ACTOR_LIST], `local isLeft = true
+while isLeft do
+	self:wait(1)
+	isLeft = false
+	local x, y, z = Player.get_position()
+	ActorList.each(function(actor)
+		if x and ActorList.nameOf(actor) == name then
+			local way = Motion.spotOf(Hooks.actorView(actor)) - vector.create(x, y, z)
+			isLeft = isLeft or vector.magnitude(way) < 3000
+		end
+	end)
+end`);
+
 export const setSwitch = part("setSwitch", "Turn a switch", "Doors, chests and gates of the game react to switches", "view, number, on", "view, 1, true", [MEMORY], "Memory.setSwitch(number, view.current.roomNo, on)");
 
 export const COMPONENT_GROUPS: Group<Component>[] = [
   {title: "Link", items: [isNear, waitForLink, wayToLink, faceLink, healLink, hurtLink, giveRupees]},
   {title: "Movement, waits until done", items: [moveUp, moveBy, spin, growTo, shake]},
-  {title: "Rules", items: [chance, cooledDown, setSwitch]},
+  {title: "Rules", items: [chance, cooledDown, setSwitch, waitUntilBeaten]},
 ];

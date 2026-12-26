@@ -7,6 +7,8 @@ import {subjectOf} from "./pack";
 import {CARD, NOTE, type PlacedCard} from "./layout";
 import type {Look} from "./looks";
 import type {Node} from "./node";
+import {type Run, valueOf} from "./run";
+import {useLit} from "./useLit";
 
 interface Props {
   card: PlacedCard;
@@ -18,22 +20,40 @@ interface Props {
   detail?: Detail;
   chosen: boolean;
   onDetails?: () => void;
+  run?: Run;
   edits: CardEdits;
   onInside: () => void;
   onCode: () => void;
   onDrag: (event: {clientX: number; clientY: number}) => void;
 }
 
-export default function GuideCard({card: {step, x, y, height, head, group}, look: own, scope, aimed, dragged, inside, detail, chosen, onDetails, edits, onInside, onCode, onDrag}: Props) {
+export default function GuideCard({card: {step, x, y, height, head, group}, look: own, scope, aimed, dragged, inside, detail, chosen, onDetails, run, edits, onInside, onCode, onDrag}: Props) {
   const topic = builtInOf(step, scope.pack)?.topic ?? (step.kind === "call" ? callFor(step, scope)?.topic : undefined);
   const type = guideTitle(step, scope);
   const about = [detail?.title === undefined ? undefined : type, detail?.about ?? step.note].filter((one) => one !== undefined).join(". ");
   const {icon, color} = topic === undefined ? own : subjectOf(scope.pack, topic);
+  const count = run?.seen.steps.get(step.code[0]) ?? 0;
+  const isLit = useLit(count);
+  const isMarked = run?.marked === step.code[0];
+  const isPaused = run?.seen.paused === step.code[0];
+  const check = step.kind === "if" && step.parts.length > 0 ? step.parts[0]! : undefined;
+  const answer = run === undefined || check === undefined ? undefined : valueOf(run.seen, check);
   const hold = (event: {stopPropagation: () => void}) => event.stopPropagation();
-  const look = ["flow-card", dragged && "dragged", group !== undefined && "grouped", chosen && "chosen"].filter(Boolean).join(" ");
+  const look = ["flow-card", dragged && "dragged", group !== undefined && "grouped", chosen && "chosen", run !== undefined && count === 0 && "unrun", isLit && "lit", isPaused && "paused"].filter(Boolean).join(" ");
   const hasElse = step.kind === "if" && step.blocks.length > step.parts.length;
   return (
     <div className={look} style={{left: x, top: y, width: CARD, height}} onPointerDown={hold}>
+      {(answer !== undefined || isPaused) && (
+        <div className="flow-verdict">
+          {isPaused && <span className="flow-chip paused">Stopped here</span>}
+          {answer !== undefined && <span className={answer === "yes" ? "flow-chip yes" : "flow-chip no"}>{answer === "yes" ? "Yes" : "No"}</span>}
+          {answer !== undefined && answer !== "yes" && (
+            <button className="flow-chip force" onPointerDown={hold} onClick={() => run!.onForce(check!.code)}>
+              Say yes once
+            </button>
+          )}
+        </div>
+      )}
       <div className={step.fixed ? "flow-head" : "flow-head movable"} style={{height: head}} onPointerDown={onDrag}>
         <div className={group === undefined ? "flow-tile" : "flow-tile small"} style={{background: color}}>
           <Icon name={icon} size={group === undefined ? 14 : 11} color={ON_TILE} />
@@ -48,6 +68,11 @@ export default function GuideCard({card: {step, x, y, height, head, group}, look
         {step.kind === "if" && step.parts.length > 1 && !hasElse && (
           <button className="link" onPointerDown={hold} onClick={() => edits.onBranch(step, true)}>
             Add otherwise
+          </button>
+        )}
+        {run !== undefined && (
+          <button className={isMarked ? "flow-mark on" : "flow-mark"} onPointerDown={hold} onClick={() => run.onMark(isMarked ? null : step.code[0])}>
+            <div className="flow-mark-dot" />
           </button>
         )}
         {onDetails !== undefined && (
@@ -69,7 +94,7 @@ export default function GuideCard({card: {step, x, y, height, head, group}, look
           {about}
         </div>
       )}
-      <GuideRows rows={guideRows(step, scope)} scope={scope} aimed={aimed} edits={edits} onElse={hasElse ? undefined : () => edits.onBranch(step, true)} />
+      <GuideRows rows={guideRows(step, scope)} scope={scope} aimed={aimed} seen={run?.seen} edits={edits} onElse={hasElse ? undefined : () => edits.onBranch(step, true)} />
     </div>
   );
 }
