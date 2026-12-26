@@ -17,19 +17,22 @@ interface Checks {
   textOf: (name: string) => string;
   answers: (text: string) => Answer | null;
   ask: (text: string) => void;
+  onChecking: (now: boolean) => void;
   onDone: (changes: Change[], details: Details, moved: ReadonlyMap<string, ReadonlyMap<string, string>>) => void;
   onRefused: (problem: string) => void;
 }
 
-export function useTrial({project, details, textOf, answers, ask, onDone, onRefused}: Checks) {
+export function useTrial({project, details, textOf, answers, ask, onChecking, onDone, onRefused}: Checks) {
   const [trial, setTrial] = useState<Trial | null>(null);
   const read = trial === null ? [] : trial.changes.flatMap(({text}) => answers(text) ?? []);
   const isRead = trial !== null && read.length === trial.changes.length;
 
+  useEffect(() => () => onChecking(false), []);
   useEffect(() => {
     if (!isRead) return;
     const {changes, gone} = trial;
     setTrial(null);
+    onChecking(false);
     const problem = read.find((one) => one.problem !== "")?.problem;
     if (problem !== undefined) return onRefused(problem);
     if (changes.some(({name, from}) => from !== textOf(name))) return;
@@ -52,6 +55,7 @@ export function useTrial({project, details, textOf, answers, ask, onDone, onRefu
     });
     if (all.some(({name, from}) => from !== textOf(name))) return;
     if (all.length === 0) return given === undefined ? undefined : onDone([], given, new Map());
+    onChecking(true);
     setTrial({changes: all, details: given, gone});
     all.forEach(({text}) => ask(text));
   };

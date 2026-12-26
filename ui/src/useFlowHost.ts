@@ -1,4 +1,4 @@
-import {useMemo, useRef, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 
 import type {FlowHost} from "./FlowEditor";
 import type {Answer, Block} from "./node";
@@ -14,16 +14,37 @@ export interface RawAnswer {
 
 const readSaved = (): Component[] => JSON.parse(localStorage.getItem(SAVED) ?? "[]");
 
-export function useFlowHost(ask: (text: string) => void): {host: FlowHost; receive: (text: string, answer: RawAnswer) => void} {
+interface Hosted {
+  host: FlowHost;
+  receive: (text: string, answer: RawAnswer) => void;
+  save: () => void;
+}
+
+export function useFlowHost(ask: (text: string) => void, onSave: () => void): Hosted {
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [saved, setSaved] = useState(readSaved);
   const send = useRef(ask);
   send.current = ask;
+  const store = useRef(onSave);
+  store.current = onSave;
+  const checking = useRef(false);
+  const [isChecking, setIsChecking] = useState(false);
+  const [isWaiting, setIsWaiting] = useState(false);
+  useEffect(() => {
+    if (!isWaiting || isChecking) return;
+    setIsWaiting(false);
+    store.current();
+  }, [isWaiting, isChecking]);
+  const save = () => (checking.current ? setIsWaiting(true) : store.current());
   const receive = (text: string, answer: RawAnswer) => setAnswers((all) => [{...answer, text}, ...all.filter((one) => one.text !== text)].slice(0, KEPT));
   const host = useMemo(
     () => ({
       answers: (text: string) => answers.find((one) => one.text === text) ?? null,
       ask: (text: string) => send.current(text),
+      onChecking: (now: boolean) => {
+        checking.current = now;
+        setIsChecking(now);
+      },
       saved,
       save: (components: Component[]) => {
         localStorage.setItem(SAVED, JSON.stringify(components));
@@ -32,5 +53,5 @@ export function useFlowHost(ask: (text: string) => void): {host: FlowHost; recei
     }),
     [answers, saved],
   );
-  return {host, receive};
+  return {host, receive, save};
 }

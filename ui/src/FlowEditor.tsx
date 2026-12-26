@@ -35,12 +35,13 @@ import {useTrial} from "./useTrial";
 
 const NARROW = 1100;
 const WIDE_SIDES = {side: 236, library: 336};
-const NARROW_SIDES = {side: 176, library: 292};
+const NARROW_SIDES = {side: 192, library: 292};
 const READ_ROOM = 44;
 
 export interface FlowHost {
   answers: (text: string) => Answer | null;
   ask: (text: string) => void;
+  onChecking: (now: boolean) => void;
   saved: Component[];
   save: (components: Component[]) => void;
 }
@@ -174,6 +175,7 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
     textOf,
     answers: host.answers,
     ask: host.ask,
+    onChecking: host.onChecking,
     onRefused: (problem) => setTold(`That would break the ${pack.thing}, so nothing was changed. ${problem}`),
     onDone: (changes, next, moved) => {
       if (panel?.type === "step" && moved.has(panel.file)) {

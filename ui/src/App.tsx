@@ -78,7 +78,10 @@ export default function App() {
   const [showsList, setShowsList] = useState(false);
   const [wanted, setWanted] = useState<Target | null>(null);
   const [wantsSimple, setSimple] = useSimple();
-  const {host, receive} = useFlowHost((text) => bridge.dispatch({type: "read", text}));
+  const {host, receive, save} = useFlowHost(
+    (text) => bridge.dispatch({type: "read", text}),
+    () => unsaved.forEach((name) => bridge.dispatch({type: "save", name, text: texts[name]!})),
+  );
   useBridgeEvent<Event>((event) => {
     switch (event.type) {
       case "project": {
@@ -177,7 +180,6 @@ export default function App() {
     const own = fileNameOf(words);
     return nameProblem(own, texts[`${helpers}${own}.luau`] !== undefined);
   };
-  const save = () => unsaved.forEach((name) => bridge.dispatch({type: "save", name, text: texts[name]!}));
   const room = {width, height: height - BAR};
   const isMaking = making || files.length === 0;
   const isAway = isMaking || managing;

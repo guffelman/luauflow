@@ -4,6 +4,7 @@
 #include <array>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 
 #include "files.hpp"
 #include "luauflow/api.h"
@@ -54,7 +55,8 @@ json readFlow(const std::string& text) {
 std::vector<std::string> scriptsIn(const fs::path& folder) {
     std::vector<std::string> out;
     for (auto at = fs::recursive_directory_iterator(folder); at != fs::end(at); ++at) {
-        if (at->is_directory() && at->path().filename().string().starts_with('.')) {
+        std::error_code problem;
+        if (at->is_directory(problem) && at->path().filename().string().starts_with('.')) {
             at.disable_recursion_pending();
         }
         const fs::path type = at->path().extension();
