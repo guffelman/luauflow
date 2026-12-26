@@ -29,6 +29,7 @@ export interface Chosen {
 const OFF = "luauflow.plugins.off";
 const PLAIN: Chosen = {pack: PROGRAM, id: "", kind: NEW_PROGRAM};
 const whole = new WeakMap<Pack, Pack>();
+const ready = new WeakMap<PluginFile, Loaded>();
 
 export function packOf(words: Pack): Pack {
   if (words === PROGRAM) return PROGRAM;
@@ -45,13 +46,19 @@ function started(script: string): Plugin {
   return plugin;
 }
 
-export function loaded({script, ...file}: PluginFile): Loaded {
+function load({script, ...file}: PluginFile): Loaded {
   if (file.version !== VERSION) return {...file, problem: `It was made for version ${file.version} of the plugin format. This is version ${VERSION}`};
   try {
     return {...file, plugin: started(script), problem: ""};
   } catch (error) {
     return {...file, problem: `It could not start. ${String(error)}`};
   }
+}
+
+export function loaded(file: PluginFile): Loaded {
+  const known = ready.get(file) ?? load(file);
+  ready.set(file, known);
+  return known;
 }
 
 export const included = (id: string, title: string, plugin: Plugin): Loaded => ({id, title, about: "", version: VERSION, folder: "", problem: "", plugin});

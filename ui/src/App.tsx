@@ -10,7 +10,7 @@ import MapView from "./MapView";
 import NameField from "./NameField";
 import {EMPTY_BLOCK, emptyFile, fileNameOf, nameProblem} from "./names";
 import type {NewFile} from "./plugin";
-import {chosenFor, keepOff, type Loaded, loaded, type PluginFile, readOff} from "./plugins";
+import {chosenFor, keepOff, loaded, type PluginFile, readOff} from "./plugins";
 import PluginsPage from "./PluginsPage";
 import {AboutPage, NewProjectPage} from "./ProjectPage";
 import {NEW_PROGRAM} from "./packs/program";
@@ -61,7 +61,7 @@ export default function App() {
   const [isFolder, setIsFolder] = useState(false);
   const [making, setMaking] = useState(false);
   const [managing, setManaging] = useState(false);
-  const [plugins, setPlugins] = useState<{all: Loaded[]; folder: string; documents: string}>({all: [], folder: "", documents: ""});
+  const [plugins, setPlugins] = useState<{all: PluginFile[]; folder: string; documents: string}>({all: [], folder: "", documents: ""});
   const [off, setOff] = useState(readOff);
   const [aboutFile, setAboutFile] = useState<string | null>(null);
   const [place, setPlace] = useState("");
@@ -101,7 +101,7 @@ export default function App() {
         return setView(event.files.length > 1 ? "map" : "flow");
       }
       case "plugins":
-        return setPlugins({all: event.plugins.map(loaded), folder: event.folder, documents: event.documents});
+        return setPlugins({all: event.plugins, folder: event.folder, documents: event.documents});
       case "place":
         return setPlace(event.folder);
       case "refused":
@@ -116,7 +116,7 @@ export default function App() {
   });
   useEffect(() => bridge.dispatch({type: "ready"}), []);
 
-  const active = useMemo(() => plugins.all.filter(({id}) => !off.includes(id)), [plugins, off]);
+  const active = useMemo(() => plugins.all.filter(({id}) => !off.includes(id)).map(loaded), [plugins, off]);
   const {pack, id: plugin, kind} = useMemo(() => chosenFor(active, files, aboutFile !== null), [active, files, aboutFile]);
   const about = aboutFile === null || kind.about === undefined ? undefined : texts[aboutFile];
   const makings = [...active.flatMap((one) => (one.plugin?.project === undefined ? [] : [{kind: one.plugin.project, folder: one.folder}])), {kind: NEW_PROGRAM, folder: plugins.documents}];
@@ -244,7 +244,7 @@ export default function App() {
           </button>
         )}
       </div>
-      {managing && <PluginsPage plugins={plugins.all} folder={plugins.folder} off={off} onTurn={turn} />}
+      {managing && <PluginsPage plugins={plugins.all} active={active} folder={plugins.folder} onTurn={turn} />}
       {isMaking && !managing && (
         <NewProjectPage
           makings={makings}

@@ -7,7 +7,7 @@ function(luauflow_use_interface ui)
       "luauflow/courage": ["@LUAUFLOW_FOLDER@/plugins/courage/src/courage.ts"],
       "luauflow/*": ["@LUAUFLOW_FOLDER@/ui/src/*"],
       "@getcreact/creact": ["./node_modules/@getcreact/creact"],
-      "@getcreact/creact/*": ["./node_modules/@getcreact/creact/*"],
+      "@getcreact/creact/*": ["./node_modules/@getcreact/creact/dist/*"],
       "react": ["./node_modules/@types/react"]
     }
   }

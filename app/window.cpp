@@ -180,13 +180,23 @@ void Window::create(const json& project) {
     if (!mayLeave()) {
         return;
     }
-    const fs::path folder =
-        fs::path(project.at("place").get<std::string>()) / project.at("folder").get<std::string>();
+    const fs::path place = project.at("place").get<std::string>();
+    const fs::path folder = place / project.at("folder").get<std::string>();
+    const json& files = project.at("files");
+    const bool staysInside =
+        isInside(folder, place) && std::ranges::all_of(files, [&folder](const json& file) {
+            return isInside(folder / file.at("name").get<std::string>(), folder);
+        });
+    if (!staysInside) {
+        interface_->send(
+            {{"type", "refused"}, {"text", "Its files would land outside " + folder.string()}});
+        return;
+    }
     if (fs::exists(folder)) {
         interface_->send({{"type", "refused"}, {"text", folder.string() + " already exists."}});
         return;
     }
-    for (const json& file : project.at("files")) {
+    for (const json& file : files) {
         const fs::path path = folder / file.at("name").get<std::string>();
         if (!writeText(path, file.at("text").get<std::string>())) {
             interface_->send({{"type", "refused"}, {"text", "Cannot write " + path.string()}});

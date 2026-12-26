@@ -1,5 +1,6 @@
 #include "files.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -8,6 +9,18 @@
 namespace luauflow {
 
 namespace fs = std::filesystem;
+
+namespace {
+
+bool hasBrokenLink(const fs::path& file) {
+    fs::path place;
+    return std::ranges::any_of(fs::absolute(file), [&place](const fs::path& part) {
+        place /= part;
+        return fs::is_symlink(fs::symlink_status(place)) && !fs::exists(place);
+    });
+}
+
+}  // namespace
 
 std::string readText(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
@@ -18,6 +31,9 @@ std::string readText(const fs::path& file) {
 }
 
 bool writeText(const fs::path& file, const std::string& text) {
+    if (hasBrokenLink(file)) {
+        return false;
+    }
     std::error_code problem;
     fs::create_directories(file.parent_path(), problem);
     std::ofstream out(file, std::ios::binary);
