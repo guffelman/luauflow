@@ -1,10 +1,10 @@
 import {createRoot} from "@getcreact/creact";
 
-import App from "./App";
-import "./theme.css";
-import "./controls.css";
-import "./list.css";
+import App from "./app/App";
+import "./controls/theme.css";
+import "./controls/controls.css";
+import "./controls/list.css";
 import "./editor.css";
-import "./app.css";
+import "./app/app.css";
 
 createRoot().render(<App />);

@@ -1,13 +1,13 @@
-import type {Example, Pack} from "./pack";
-import type {Source} from "./project";
+import type {Example, Pack} from "./flow/pack";
+import type {Source} from "./flow/project";
 
-export {COLORS, type IconName} from "./Icon";
-export {codeOf, methodOf, type Node} from "./node";
-export {wordsOf} from "./looks";
-export {amount, callsOf, component, filled, joined, part, words} from "./pack";
-export type {Call, Choice, Component, Example, Fact, FlowKind, Group, Hole, KindLook, Measure, Moment, Pack, Piece, Subject, Topic, Kind, Unit, Work} from "./pack";
+export {COLORS, type IconName} from "./controls/Icon";
+export {codeOf, methodOf, type Node} from "./flow/node";
+export {wordsOf} from "./flow/looks";
+export {amount, callsOf, component, filled, joined, part, words} from "./flow/pack";
+export type {Call, Choice, Component, Example, Fact, FlowKind, Group, Hole, KindLook, Measure, Moment, Pack, Piece, Subject, Topic, Kind, Unit, Work} from "./flow/pack";
 export {chance} from "./packs/language";
-export type {Heard, Lookup, Source} from "./project";
+export type {Heard, Lookup, Source} from "./flow/project";
 
 export const VERSION = 1;
 

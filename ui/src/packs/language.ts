@@ -1,5 +1,5 @@
-import {COLORS, type IconName} from "../Icon";
-import {amount, component, type Component, type Example, type Fact, type FlowKind, type Hole, type Pack, part, type Piece} from "../pack";
+import {COLORS, type IconName} from "../controls/Icon";
+import {amount, component, type Component, type Example, type Fact, type FlowKind, type Hole, type Pack, part, type Piece} from "../flow/pack";
 
 const piece = (icon: IconName, color: string) => (title: string, note: string, code: string): Piece => ({title, note, code, icon, color, topic: "logic", expert: true});
 const decide = piece("filter", COLORS.area);
