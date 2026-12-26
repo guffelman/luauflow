@@ -1,5 +1,5 @@
-import {COLORS, type IconName} from "../Icon";
-import {callsOf, type Component, type Example, type Fact, filled, type Group, type Hole, joined, type Pack, part, type Piece, type Topic, words} from "../pack";
+import {COLORS, type IconName} from "../controls/Icon";
+import {callsOf, type Component, type Example, type Fact, filled, type Group, type Hole, joined, type Pack, part, type Piece, type Topic, words} from "../flow/pack";
 import type {About, ProjectKind} from "../plugin";
 import {chance, LUAU} from "./language";
 
