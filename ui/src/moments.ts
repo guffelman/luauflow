@@ -46,7 +46,7 @@ export function occasionsOf(source: Source, entries: FlowEntry[], project: Proje
       const own = new Set<Node>(checks.map(({step}) => step));
       const steps = block.steps.filter((step) => !own.has(step) && !project.listens(step) && !(handlers.has(workOf(step)!) && step.kind === "call"));
       const rest = {...block, steps};
-      const whole = steps.length === 0 && !all ? [] : [{...entry, title: moment?.title ?? entry.title, block: rest, about: moment?.about ?? entry.note, topic: moment?.topic ?? "own", words: wordsOf(rest, above), rows: [], isAction: false}];
+      const whole = steps.length === 0 && !all && pack.keepsEmpty !== true ? [] : [{...entry, title: moment?.title ?? entry.title, block: rest, about: moment?.about ?? entry.note, topic: moment?.topic ?? "own", words: wordsOf(rest, above), rows: [], isAction: false}];
       const pressed = checks.map(({step, start, scope}, at): Occasion => {
         const inside = [...above, step];
         return {

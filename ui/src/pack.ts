@@ -162,6 +162,7 @@ export interface Pack {
   kinds: Record<Kind, KindLook>;
   units: Record<Unit, Measure>;
   whole?: Moment;
+  keepsEmpty?: boolean;
   starts: Record<string, Start>;
   opens: string[];
   works: Record<string, Work>;
@@ -217,6 +218,7 @@ export const joined = (one: Pack, other: Pack): Pack => ({
   kinds: {...one.kinds, ...other.kinds},
   units: {...one.units, ...other.units},
   whole: other.whole,
+  keepsEmpty: other.keepsEmpty,
   starts: {...one.starts, ...other.starts},
   opens: [...one.opens, ...other.opens],
   works: {...one.works, ...other.works},

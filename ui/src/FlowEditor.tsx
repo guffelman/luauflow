@@ -203,10 +203,12 @@ export default function FlowEditor({name, who, textOf, files = ALONE, wanted: as
     setChoosing(false);
     setPicked(key);
   };
-  const addOccasion = ({begins: flow, code, needs, components}: Piece) => {
+  const addOccasion = ({begins: flow = "", code, needs, components}: Piece) => {
+    const there = code === "" ? occasions.find(({node}) => node?.name !== undefined && methodOf(node.name) === flow.split("(")[0]) : undefined;
+    if (there !== undefined) return pickFlow(there.key);
     keysBefore.current = new Set(occasions.map(({key}) => key));
     setChoosing(false);
-    edit(source, withExample({...source, problem: ""}, {kind: "triggered", topic: "", title: "", note: "", who: "any", flows: {[flow!]: code}, needs, components}, pack));
+    edit(source, withExample({...source, problem: ""}, {kind: "triggered", topic: "", title: "", note: "", who: "any", flows: {[flow]: code}, needs, components}, pack));
   };
   const addPiece = (piece: Piece, at: PlacedSlot | null) => {
     if (simple && piece.begins !== undefined) return addOccasion(piece);

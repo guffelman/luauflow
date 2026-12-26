@@ -6,7 +6,7 @@ export type {Answer, Block} from "./node";
 export type {Component, Pack} from "./pack";
 export {ownedIn} from "./own";
 export type {About, NewFile, Plugin, ProjectKind} from "./plugin";
-export {chosenFor, type Chosen, included, type Loaded, newFiles} from "./plugins";
+export {chosenFor, type Chosen, included, type Loaded, newFiles, packOf} from "./plugins";
 export {type Project, readProject, type Source, type Target} from "./project";
 export type {Change} from "./settings";
 export {type RawAnswer, useFlowHost} from "./useFlowHost";
